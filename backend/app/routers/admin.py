@@ -6,7 +6,6 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from intelligence.checkpoints import list_checkpoints
-from intelligence.training import build_synthetic_benchmark, train_fusion_model, train_synthetic_gnn
 
 from ..cache import cache
 from ..config import get_settings
@@ -193,6 +192,8 @@ def checkpoints(admin: User = Depends(admin_only)):
 
 @router.post("/models/train-fusion")
 def train_fusion(body: TrainModelIn, admin: User = Depends(admin_only), db: Session = Depends(get_db)):
+    from intelligence.training import build_synthetic_benchmark, train_fusion_model
+
     s = get_settings()
     ckpt = Path(s.checkpoints_dir) / "fusion_latest.pt"
     samples = build_synthetic_benchmark(n_queries=body.n_queries)
@@ -206,6 +207,8 @@ def train_fusion(body: TrainModelIn, admin: User = Depends(admin_only), db: Sess
 
 @router.post("/models/train-gnn")
 def train_gnn(body: TrainModelIn, admin: User = Depends(admin_only), db: Session = Depends(get_db)):
+    from intelligence.training import train_synthetic_gnn
+
     s = get_settings()
     ckpt = Path(s.checkpoints_dir) / "gnn_latest.pt"
     res = train_synthetic_gnn(ckpt, epochs=body.epochs)

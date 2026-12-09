@@ -9,7 +9,7 @@ RUN npm run build
 FROM python:3.12-slim AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PYTHONPATH=/app:/app/backend \
+    PYTHONPATH=/app/backend:/app \
     FRONTEND_DIST=/app/frontend/dist \
     UPLOAD_DIR=/app/data/uploads \
     CHECKPOINTS_DIR=/app/data/checkpoints
@@ -23,9 +23,7 @@ RUN pip install --no-cache-dir -r /app/backend/requirements.txt \
 
 COPY alembic.ini /app/alembic.ini
 COPY alembic /app/alembic
-COPY intelligence /app/intelligence
-COPY agents /app/agents
-COPY backend/app /app/backend/app
+COPY backend /app/backend
 COPY --from=frontend /src/frontend/dist /app/frontend/dist
 
 RUN useradd --create-home --uid 10001 anvis \

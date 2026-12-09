@@ -7,7 +7,8 @@ export function AuthImage({ url, alt, className = "" }: { url: string; alt: stri
   useEffect(() => {
     let objectUrl: string | null = null;
     let cancelled = false;
-    api.get(url, { responseType: "blob" })
+    const requestPath = url.startsWith("/api/") ? url.slice(4) : url;
+    api.get(requestPath, { responseType: "blob" })
       .then((r) => {
         if (cancelled) return;
         objectUrl = URL.createObjectURL(r.data);

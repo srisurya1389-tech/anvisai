@@ -8,11 +8,10 @@ from fastapi.responses import JSONResponse
 from . import models  # noqa: F401  (registers tables with Base.metadata)
 from .cache import cache
 from .config import get_settings
-from .db import Base, SessionLocal, engine
+from .db import ensure_initialized, reset_initialized
 from .logging_config import configure_logging, get_logger
 from .ratelimit import limiter
 from .routers import admin, auth, claims, matches, notifications, profile, recovery, reports, system
-from .services.bootstrap import bootstrap_admin
 
 log = get_logger("main")
 
@@ -21,13 +20,10 @@ log = get_logger("main")
 async def lifespan(app: FastAPI):
     s = get_settings()
     configure_logging(s.log_level)
-    Path(s.upload_dir).mkdir(parents=True, exist_ok=True)
-    Path(s.checkpoints_dir).mkdir(parents=True, exist_ok=True)
-    Base.metadata.create_all(bind=engine)
+    reset_initialized()
+    ensure_initialized()
     cache.configure_from_env()
     limiter.configure()
-    with SessionLocal() as db:
-        bootstrap_admin(db)
     log.info("ANVIS AI API started (env=%s, storage=%s, rate_limiter=%s)", s.app_env, s.storage_backend, limiter.backend)
     yield
 

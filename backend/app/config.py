@@ -53,9 +53,18 @@ class Settings(BaseSettings):
         return origins
 
 
+def _normalise_db_url(url: str) -> str:
+    if url.startswith("postgres://"):
+        return "postgresql+psycopg://" + url[len("postgres://"):]
+    if url.startswith("postgresql://"):
+        return "postgresql+psycopg://" + url[len("postgresql://"):]
+    return url
+
+
 @lru_cache
 def get_settings() -> Settings:
     s = Settings()
+    s.database_url = _normalise_db_url(s.database_url)
     if s.app_env == "production" and not _ON_VERCEL:
         if s.secret_key == DEFAULT_SECRET or len(s.secret_key) < 32:
             raise RuntimeError("SECRET_KEY must be set to a random value of at least 32 characters in production")

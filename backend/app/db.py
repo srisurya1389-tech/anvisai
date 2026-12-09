@@ -1,5 +1,7 @@
 import os
+import threading
 from contextlib import contextmanager
+from pathlib import Path
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
@@ -29,8 +31,38 @@ else:
 engine = create_engine(_settings.database_url, **_engine_kwargs)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
+_init_lock = threading.Lock()
+_initialized = False
+
+
+def ensure_initialized() -> None:
+    """Idempotent table creation + admin bootstrap for both ASGI lifespan and serverless cold starts."""
+    global _initialized
+    if _initialized:
+        return
+    with _init_lock:
+        if _initialized:
+            return
+        from . import models  # noqa: F401
+        from .services.bootstrap import bootstrap_admin
+
+        s = get_settings()
+        Path(s.upload_dir).mkdir(parents=True, exist_ok=True)
+        Path(s.checkpoints_dir).mkdir(parents=True, exist_ok=True)
+        Base.metadata.create_all(bind=engine)
+        with SessionLocal() as db:
+            bootstrap_admin(db)
+        _initialized = True
+
+
+def reset_initialized() -> None:
+    global _initialized
+    with _init_lock:
+        _initialized = False
+
 
 def get_db():
+    ensure_initialized()
     db = SessionLocal()
     try:
         yield db
@@ -51,6 +83,7 @@ def transaction(db: Session):
 
 def database_health() -> dict:
     try:
+        ensure_initialized()
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
         return {"ok": True, "dialect": _backend_name}

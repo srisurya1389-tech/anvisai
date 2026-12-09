@@ -1,9 +1,6 @@
 """Honest model evaluation metrics for candidate ranking and binary pair matching."""
 from __future__ import annotations
 
-import numpy as np
-from sklearn.metrics import accuracy_score, average_precision_score, brier_score_loss, f1_score, roc_auc_score
-
 
 def evaluate_ranking_metrics(
     y_true: list[int],
@@ -12,6 +9,9 @@ def evaluate_ranking_metrics(
     threshold: float = 0.5,
 ) -> dict:
     """Compute binary classification and ranking metrics from true labels and predicted scores."""
+    import numpy as np
+    from sklearn.metrics import accuracy_score, average_precision_score, brier_score_loss, f1_score, roc_auc_score
+
     if not y_true or len(y_true) != len(y_score):
         raise ValueError("y_true and y_score must be non-empty and of equal length")
     yt = np.asarray(y_true, dtype=int)
