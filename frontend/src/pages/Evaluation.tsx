@@ -1,6 +1,10 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { api, errorMessage } from "../api";
 import { Card, ErrorText, PageHeader } from "../components/ui";
+
+const NetworkScene3D = lazy(() =>
+  import("../components/NetworkScene3D").then((m) => ({ default: m.NetworkScene3D })),
+);
 
 interface Evaluation {
   note: string;
@@ -56,7 +60,12 @@ export default function Evaluation() {
           </ul>
           <p className="mt-3 text-xs text-ink-subtle">Observed operational counts only, not model accuracy.</p>
         </Card>
-        <Card className="md:col-span-2 xl:col-span-3">
+        <Card className="md:col-span-2 xl:col-span-1">
+          <Suspense fallback={<div className="h-60 rounded-lg border border-line bg-surface bg-dot-grid" />}>
+            <NetworkScene3D compact />
+          </Suspense>
+        </Card>
+        <Card className="md:col-span-2 xl:col-span-2">
           <h2 className="mb-3 text-sm font-semibold text-ink">Model &amp; checkpoint status</h2>
           <pre className="overflow-x-auto rounded-md border border-line bg-subtle/60 p-3 font-mono text-xs text-ink-muted">
             {JSON.stringify(data.model_status, null, 2)}

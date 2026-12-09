@@ -2,7 +2,10 @@ import axios from "axios";
 
 export const TOKEN_KEY = "anvis_token";
 
-export const api = axios.create({ baseURL: "/api", timeout: 20000 });
+export const api = axios.create({
+  baseURL: import.meta.env.VITE_API_URL || "/api",
+  timeout: 20000,
+});
 
 api.interceptors.request.use((cfg) => {
   const token = localStorage.getItem(TOKEN_KEY);

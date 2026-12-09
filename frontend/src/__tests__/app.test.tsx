@@ -15,13 +15,14 @@ describe("ANVIS AI functional UI tests", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders Landing page with action links and disclaimer", () => {
+  it("renders Landing page with action links and disclaimer", async () => {
     render(
       <MemoryRouter>
         <Landing />
       </MemoryRouter>,
     );
     expect(screen.getByText(/Find it\. Investigate it\./i)).toBeInTheDocument();
+    expect(await screen.findByLabelText(/Interactive 3D investigation graph visualization/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Get started/i })).toHaveAttribute("href", "/register");
     expect(screen.getByText(/Similarity scores are triage signals only/i)).toBeInTheDocument();
   });

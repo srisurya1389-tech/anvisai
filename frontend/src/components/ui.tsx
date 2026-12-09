@@ -57,7 +57,7 @@ export function SignalMeter({ label, value }: { label: string; value: number }) 
         <span className="font-mono font-medium text-ink tabular-nums">{pct}%</span>
       </div>
       <div className="h-1.5 w-full overflow-hidden rounded-full bg-subtle">
-        <div className="h-full rounded-full bg-ink/80 transition-all" style={{ width: `${pct}%` }} />
+        <div className="h-full rounded-full bg-ink/85 transition-all duration-500 ease-out" style={{ width: `${pct}%` }} />
       </div>
     </div>
   );

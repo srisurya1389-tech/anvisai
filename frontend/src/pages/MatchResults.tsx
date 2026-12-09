@@ -228,7 +228,7 @@ export default function MatchResults() {
       {loaded && matches.length === 0 && (
         <Empty>No candidate matches yet. Click Run matching to compare against approved found items.</Empty>
       )}
-      <div className="grid gap-5">
+      <div className="grid gap-5 animate-enter">
         {matches.map((m) => (
           <MatchCard
             key={m.id}

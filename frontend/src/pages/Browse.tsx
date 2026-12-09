@@ -43,13 +43,13 @@ export default function Browse() {
       </div>
       <ErrorText message={error} />
       {items.length === 0 ? <Empty>No matching found items.</Empty> : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 animate-enter">
           {items.map((it) => (
-            <Card key={it.id} className="flex flex-col justify-between p-0 overflow-hidden">
+            <Card key={it.id} className="group card-interactive flex flex-col justify-between p-0 overflow-hidden">
               <div>
                 <div className="aspect-[16/10] w-full overflow-hidden border-b border-line bg-subtle">
                   {it.media_urls[0] ? (
-                    <AuthImage url={it.media_urls[0]} alt={`Photo of ${it.title}`} className="h-full w-full object-cover" />
+                    <AuthImage url={it.media_urls[0]} alt={`Photo of ${it.title}`} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
                   ) : (
                     <div className="flex h-full items-center justify-center text-xs text-ink-subtle">No photograph</div>
                   )}
