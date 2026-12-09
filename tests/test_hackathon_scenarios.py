@@ -318,3 +318,124 @@ def test_batch_claim_match_serializers_and_evaluation_e2e(client, db):
     assert ev.status_code == 200 and ev.json()["claims_by_status"]["investigating"] >= 1
     assert cid > 0
 
+
+def test_production_startup_validation_rejects_unsafe_config(monkeypatch):
+    """Section 3: Production startup validation rejects weak secrets, wildcard CORS, and missing GCS_BUCKET."""
+    from backend.app.config import Settings, validate_startup_config
+    from backend.app.services.storage import get_storage_backend
+
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.setattr("backend.app.config._ON_VERCEL", False)
+
+    strong = "x" * 40
+    # 1. Weak or placeholder SECRET_KEY rejected in production
+    with pytest.raises(RuntimeError, match="SECRET_KEY"):
+        validate_startup_config(Settings(app_env="production", secret_key="replace-with-a-long-random-value-of-at-least-32-characters"))
+
+    # 2. Wildcard CORS rejected in production
+    with pytest.raises(RuntimeError, match="CORS_ORIGINS"):
+        validate_startup_config(Settings(app_env="production", secret_key=strong, cors_origins="*"))
+
+    # 3. Missing GCS_BUCKET rejected when STORAGE_BACKEND=gcs
+    with pytest.raises(RuntimeError, match="GCS_BUCKET"):
+        validate_startup_config(Settings(app_env="production", secret_key=strong, storage_backend="gcs", gcs_bucket=""))
+
+    # 4. Placeholder ADMIN_PASSWORD rejected in production
+    with pytest.raises(RuntimeError, match="ADMIN_PASSWORD"):
+        validate_startup_config(
+            Settings(
+                app_env="production",
+                secret_key=strong,
+                admin_email="admin@example.edu",
+                admin_password="replace-with-a-strong-password",
+            )
+        )
+
+    # 5. Valid production config passes with zero warnings
+    warnings = validate_startup_config(
+        Settings(
+            app_env="production",
+            secret_key=strong,
+            cors_origins="https://anvis.example.com",
+            storage_backend="gcs",
+            gcs_bucket="anvis-media-prod",
+            demo_mode=False,
+        )
+    )
+    assert warnings == []
+
+    # 6. Production GCS failure raises instead of silently writing to ephemeral local disk
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("SECRET_KEY", strong)
+    monkeypatch.setenv("STORAGE_BACKEND", "gcs")
+    monkeypatch.setenv("GCS_BUCKET", "anvis-media-prod")
+    get_settings.cache_clear()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr("backend.app.services.storage.GCSStorageBackend", lambda *a, **k: (_ for _ in ()).throw(OSError("no creds")))
+        with pytest.raises(RuntimeError, match="GCS storage init failed"):
+            get_storage_backend()
+    get_settings.cache_clear()
+
+
+def test_ai_audit_trail_and_e2e_evidence_integrity(client):
+    """Section 5 & 6: Complete E2E workflow + audit logs + agent traces + non-approval invariant."""
+    # Register & Login cleanly (not relying on register token)
+    reg_o = client.post(
+        "/api/auth/register",
+        json={"email": "e2e-owner@example.com", "full_name": "E2E Owner", "password": PASSWORD, "role": "owner"},
+    )
+    reg_f = client.post(
+        "/api/auth/register",
+        json={"email": "e2e-finder@example.com", "full_name": "E2E Finder", "password": PASSWORD, "role": "finder"},
+    )
+    assert reg_o.status_code == 201 and reg_f.status_code == 201
+    o_tok = client.post("/api/auth/login", json={"email": "e2e-owner@example.com", "password": PASSWORD}).json()["access_token"]
+    f_tok = client.post("/api/auth/login", json={"email": "e2e-finder@example.com", "password": PASSWORD}).json()["access_token"]
+    owner = {"Authorization": f"Bearer {o_tok}"}
+    finder = {"Authorization": f"Bearer {f_tok}"}
+    admin = login_admin(client)
+
+    evidence = '[{"question": "What card is tucked inside the rear pocket?", "answer": "library silver pass"}]'
+    fid = post_report(client, finder, FOUND_FORM, evidence=evidence).json()["id"]
+    lid = post_report(client, owner, LOST_FORM).json()["id"]
+    for rid in (fid, lid):
+        assert client.post(f"/api/admin/reports/{rid}/review", json={"decision": "approve", "note": ""}, headers=admin).status_code == 200
+
+    run_res = client.post(f"/api/reports/{lid}/matches/run", headers=owner)
+    assert run_res.status_code == 200
+    matches = run_res.json()["matches"]
+    assert matches and matches[0]["found_item"]["id"] == fid
+
+    claim = client.post(
+        f"/api/matches/{matches[0]['id']}/claims",
+        headers=owner,
+        json={"statement": "Lost my black Fossil wallet near the library."},
+    ).json()
+    cid = claim["id"]
+    qid = claim["questions"][0]["check_id"]
+    assert claim["prompts"]  # Active Evidence Discovery prompts populated
+
+    # Answer verification & confirm AI leaves final decision strictly to human admin
+    ans = client.post(f"/api/claims/{cid}/answers", headers=owner, json={"answers": {str(qid): "library silver pass"}})
+    assert ans.status_code == 200
+    assert ans.json()["status"] in ("awaiting_admin_review", "escalated")
+
+    decision = client.post(
+        f"/api/admin/claims/{cid}/decision", headers=admin, json={"decision": "approve", "note": "Human staff verified"}
+    )
+    assert decision.status_code == 200
+    code = decision.json()["recovery_code"]
+
+    rec = client.post("/api/recoveries/confirm", headers=finder, json={"claim_id": cid, "code": code})
+    assert rec.status_code == 200 and rec.json()["status"] == "recovered"
+
+    # Verify structured audit log + LangGraph/agent traces recorded for this E2E lifecycle
+    audits = client.get("/api/admin/audit", headers=admin).json()
+    actions = {a["action"] for a in audits}
+    assert {"auth.register", "auth.login", "report.created", "matching.run", "claim.opened", "claim.answers_submitted", "claim.approved", "recovery.confirmed"}.issubset(actions)
+
+    events = client.get("/api/admin/agent-events", headers=admin).json()
+    agents_logged = {e["agent"] for e in events}
+    assert {"vision", "description", "location_time", "graph", "matching", "investigation", "verification", "critic", "supervisor"}.issubset(agents_logged)
+
+

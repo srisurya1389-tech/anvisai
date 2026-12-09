@@ -20,13 +20,13 @@ The repository already contained a real FastAPI + SQLAlchemy + Alembic + React/T
 
 ### Category 1: Code Quality
 - **Improvements:** Eliminated N+1 serialization via `reports_out`, `matches_out`, and `claims_out`; added bulk `db.add_all()` trace insertion; consolidated matching persistence to single-flush batching; added `discovery.py` as a clean reusable intelligence engine; enforced atomic conditional claim locking (`update(Report)...where(status=='open')`); added strict FK & whitespace validators; updated `README.md`; split frontend routes via `React.lazy`.
-- **Verification:** `python -m compileall`, `tsc --noEmit`, `46 passed` pytest, `8 passed` Vitest.
+- **Verification:** `python -m compileall`, `tsc --noEmit`, `48 passed` pytest, `12 passed` Vitest.
 - **Remaining Weakness:** High-throughput >10k item vector indexing (`pgvector`) is not implemented yet.
 
 ### Category 2: Security
-- **Improvements:** Fixed `X-Forwarded-For` IP spoofing, added account/action rate limits, added image dimension/pixel-bomb limits & `img.format` matching plus Pillow EXIF/GPS metadata stripping (`ImageOps.exif_transpose`), added canonical `.resolve()` storage path containment, enforced `type="access"` + `sub`/`exp`/`iat` JWT validation, escaped SQL `LIKE` wildcards, tightened CORS & security headers (`Permissions-Policy`, `Cross-Origin-Opener-Policy`, `Cache-Control: no-store`), constrained `Auth.tsx` redirect targets, and confirmed strict RBAC & salted HMAC private evidence isolation.
-- **Verification:** `test_security_hardening_uploads_traversal_jwt_and_search_escaping`, `test_exif_gps_metadata_stripped_on_upload`, `test_recovery_code_locks_after_max_attempts_and_refuses_owner`, `test_api.py`, AST static check (`0` findings), `npm audit`.
-- **Remaining Weakness:** `react-router-dom@6.27.0` carries upstream `6.x` advisories requiring a breaking upgrade to `v7.x`; Vercel preview deployments intentionally log a warning instead of raising on default `SECRET_KEY`.
+- **Improvements:** Upgraded to `react-router-dom@^7.18.7` (`npm audit --omit=dev` = **0 vulnerabilities**); enforced production startup validation (`validate_startup_config`) & fail-closed GCS storage (`storage.py`); fixed `X-Forwarded-For` IP spoofing; added account/action rate limits; added image dimension/pixel-bomb limits, `img.format` matching, and Pillow EXIF/GPS stripping; added canonical `.resolve()` storage path containment; enforced `type="access"` + `sub`/`exp`/`iat` JWT checks; escaped SQL `LIKE` wildcards; tightened CORS & security headers; constrained `Auth.tsx` redirects.
+- **Verification:** `test_security_hardening_uploads_traversal_jwt_and_search_escaping`, `test_exif_gps_metadata_stripped_on_upload`, `test_production_startup_validation_rejects_unsafe_config`, `test_recovery_code_locks_after_max_attempts_and_refuses_owner`, `test_api.py`, AST scan (`0` findings), frontend dist secret grep (`0` hits), `npm audit --omit=dev` (`0` runtime vulnerabilities).
+- **Remaining Weakness:** Dev tooling (`vite`/`vitest`/`esbuild`/`tinypool`) retains 6 dev-only advisories; Vercel preview deployments warn rather than crash when `SECRET_KEY` is unconfigured.
 
 ### Category 3: Efficiency
 - **Improvements:** Reduced `reports_out(25)` to **4 queries / 9.07 ms**; scoped graph loading to 2-hop ego subgraphs; eliminated offline `SentenceTransformer` Hub retries (`612.52 ms` first-pass matching -> **`101.59 ms`** cached matching on 25 candidates); shrunk initial JS bundle by **17.6% raw** (`335.82 kB` -> `276.67 kB`); paused Three.js animation loop when off-screen or reduced-motion.
@@ -34,13 +34,13 @@ The repository already contained a real FastAPI + SQLAlchemy + Alembic + React/T
 - **Remaining Weakness:** Heavy deep-learning packages (`backend/requirements-ml.txt`) exceed Vercel's 250 MB serverless bundle limit and belong on Docker/Cloud Run or a dedicated GPU/CPU inference worker.
 
 ### Category 4: Testing
-- **Improvements:** Added 8 end-to-end hackathon scenario, EXIF-strip, and batch-parity tests (`tests/test_hackathon_scenarios.py`) + expanded frontend ARIA/Evidence Discovery/redirect tests (`app.test.tsx`), covering all 10 required failure/security/discovery scenarios.
-- **Verification:** **46/46 backend pytest tests passed**, **8/8 Vitest tests passed**, `tsc --noEmit` & `vite build` passed.
-- **Unverified Targets (`NOT TESTED`):** Live PostgreSQL 16, live Redis 7, live Google Cloud Storage, Docker container build (`docker` unavailable on host), and live authenticated Vercel deploy.
+- **Improvements:** Added 10 end-to-end scenario, security, config, and AI audit tests (`tests/test_hackathon_scenarios.py`) + 4 `axe-core` accessibility tests (`a11y.test.tsx`) + 8 functional UI tests (`app.test.tsx`), covering all 10 required scenarios.
+- **Verification:** **48/48 backend pytest tests passed**, **12/12 Vitest tests passed**, `tsc --noEmit` & `vite build` passed.
+- **Unverified Targets (`NOT TESTED`):** Live PostgreSQL 16, live Redis 7, live Google Cloud Storage, Docker container build (`docker` unavailable on host), and live Cloud Run / Vercel deploy after final commit.
 
 ### Category 5: Accessibility & UX
-- **Improvements:** Added keyboard skip-link, `aria-expanded`/`aria-controls` and `Escape` close on mobile nav (`Layout.tsx`), `<label htmlFor>` / `aria-label` associations across `ReportDetail.tsx` and `AdminItems.tsx`, `role="progressbar"` + ARIA values on `SignalMeter`, `LoadingState` (`role="status" aria-live="polite"`) across async views, explicit error state in `AuthImage.tsx`, `#63636B` subtle ink token for >=4.5:1 contrast, and `prefers-reduced-motion` support in `NetworkScene3D.tsx`.
-- **Verification:** `app.test.tsx` (`8 passed`) + `tsc --noEmit`. No automated Lighthouse/axe browser crawl ran in this headless pass.
+- **Improvements:** Added keyboard skip-link, `aria-expanded`/`aria-controls` and `Escape` close on mobile nav, fallback accessible profile link text fixing an `axe-core` `link-name` violation (`Layout.tsx`), `<main>`/`<footer>` landmarks (`Auth.tsx`), `<label htmlFor>`/`aria-label` associations (`ReportDetail.tsx`, `AdminItems.tsx`), `role="progressbar"` on `SignalMeter`, `LoadingState`, explicit error state in `AuthImage.tsx`, `#63636B` subtle ink token, and `prefers-reduced-motion` pause in `NetworkScene3D.tsx`.
+- **Verification:** Chrome Lighthouse (`/` `100`, `/login` `100`, `/register` `100` accessibility & best practices) + `axe-core` (`0` violations across `a11y.test.tsx`) + `tsc --noEmit`. Note: Authenticated routes inside Chrome were checked via `axe-core` in Vitest rather than full authenticated Chrome Lighthouse crawl (`PARTIAL`).
 
 ### Category 6: Problem Statement Alignment
 - **Workflow Verified:** **User Report → AI Perception → Multimodal Matching → Candidate Ranking → Evidence Investigation (`Active Evidence Discovery Engine`) → Ownership Verification → Human Review → Secure Recovery.**

@@ -164,10 +164,15 @@ export default function Layout({ children }: { children: ReactNode }) {
           {navContent}
         </nav>
         <div className="mt-auto border-t border-line pt-4 px-2">
-          <Link to="/app/profile" className="block truncate text-xs font-medium text-ink hover:underline" title={user?.email}>
-            {user?.full_name}
+          <Link
+            to="/app/profile"
+            aria-label={user?.full_name ? `Profile for ${user.full_name}` : "Account profile"}
+            className="block truncate text-xs font-medium text-ink hover:underline"
+            title={user?.email || "Account profile"}
+          >
+            {user?.full_name || "Account profile"}
           </Link>
-          <p className="mt-0.5 text-[11px] capitalize text-ink-subtle">{user?.role}</p>
+          <p className="mt-0.5 text-[11px] capitalize text-ink-subtle">{user?.role || "member"}</p>
           <button onClick={onLogout} className="mt-3 flex items-center gap-1.5 text-xs font-medium text-ink-muted hover:text-ink">
             <LogOut size={13} /> Sign out
           </button>

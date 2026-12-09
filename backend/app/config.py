@@ -3,7 +3,8 @@ from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-DEFAULT_SECRET = "dev-only-insecure-change-me"
+DEV_FALLBACK_SECRET = "dev-only-insecure-secret-change-me-local"
+_INSECURE_MARKERS = ("dev-only-insecure", "replace-with-", "change-me")
 _ON_VERCEL = bool(os.getenv("VERCEL"))
 
 
@@ -12,7 +13,7 @@ class Settings(BaseSettings):
 
     app_env: str = "production" if _ON_VERCEL else "development"
     demo_mode: bool = False
-    secret_key: str = DEFAULT_SECRET
+    secret_key: str = "" if _ON_VERCEL else DEV_FALLBACK_SECRET
     access_token_minutes: int = 60
     database_url: str = "sqlite:////tmp/anvis.db" if _ON_VERCEL else "sqlite:///./data/anvis.db"
     redis_url: str = ""
@@ -61,17 +62,48 @@ def _normalise_db_url(url: str) -> str:
     return url
 
 
+def _is_weak_secret(secret: str) -> bool:
+    low = (secret or "").strip().lower()
+    return len(low) < 32 or any(marker in low for marker in _INSECURE_MARKERS)
+
+
+def validate_startup_config(s: Settings) -> list[str]:
+    """Validate runtime environment settings; raises RuntimeError on unsafe production config."""
+    warnings: list[str] = []
+    if s.storage_backend.lower() not in ("local", "gcs"):
+        raise RuntimeError(f"Unsupported STORAGE_BACKEND '{s.storage_backend}'; expected 'local' or 'gcs'")
+    if s.storage_backend.lower() == "gcs" and not s.gcs_bucket.strip():
+        raise RuntimeError("GCS_BUCKET must be set when STORAGE_BACKEND=gcs")
+
+    if s.app_env == "production":
+        if "*" in s.cors_origin_list:
+            raise RuntimeError("CORS_ORIGINS cannot contain wildcard '*' when APP_ENV=production")
+        if _is_weak_secret(s.secret_key):
+            if not _ON_VERCEL:
+                raise RuntimeError(
+                    "SECRET_KEY must be set to a cryptographically random value of at least 32 characters in production"
+                )
+            warnings.append("SECRET_KEY is missing or weak on Vercel; configure a 32+ char secret in Vercel env vars.")
+        if s.admin_email.strip() and (len(s.admin_password.strip()) < 10 or "replace-with-" in s.admin_password.lower()):
+            raise RuntimeError("ADMIN_PASSWORD must be at least 10 characters and non-placeholder in production")
+        if s.demo_mode:
+            warnings.append("DEMO_MODE=true in production; disable DEMO_MODE before public launch.")
+    else:
+        if not s.secret_key:
+            s.secret_key = DEV_FALLBACK_SECRET
+
+    for msg in warnings:
+        import logging
+
+        logging.getLogger("anvis.config").warning(msg)
+    return warnings
+
+
 @lru_cache
 def get_settings() -> Settings:
     s = Settings()
     s.database_url = _normalise_db_url(s.database_url)
-    if s.app_env == "production" and not _ON_VERCEL:
-        if s.secret_key == DEFAULT_SECRET or len(s.secret_key) < 32:
-            raise RuntimeError("SECRET_KEY must be set to a random value of at least 32 characters in production")
-    elif _ON_VERCEL and (s.secret_key == DEFAULT_SECRET or len(s.secret_key) < 32):
-        import logging
-
-        logging.getLogger("anvis.config").warning(
-            "SECRET_KEY is not set to a strong 32+ character secret on Vercel; configure SECRET_KEY in project settings."
-        )
+    if _ON_VERCEL and not s.secret_key:
+        s.secret_key = DEV_FALLBACK_SECRET
+    validate_startup_config(s)
     return s

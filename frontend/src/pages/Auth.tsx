@@ -7,7 +7,7 @@ import { ErrorText } from "../components/ui";
 function AuthShell({ title, subtitle, children, footer }: { title: string; subtitle: string; children: React.ReactNode; footer: React.ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-12">
-      <div className="w-full max-w-sm">
+      <main className="w-full max-w-sm">
         <Link to="/" className="mb-8 flex items-center justify-center gap-2">
           <span className="flex h-7 w-7 items-center justify-center rounded-md bg-ink text-xs font-semibold text-white">A</span>
           <span className="text-base font-semibold tracking-tight text-ink">ANVIS</span>
@@ -17,8 +17,8 @@ function AuthShell({ title, subtitle, children, footer }: { title: string; subti
           <p className="mt-1 mb-6 text-xs text-ink-muted">{subtitle}</p>
           {children}
         </div>
-        <div className="mt-5 text-center text-xs text-ink-muted">{footer}</div>
-      </div>
+        <footer className="mt-5 text-center text-xs text-ink-muted">{footer}</footer>
+      </main>
     </div>
   );
 }

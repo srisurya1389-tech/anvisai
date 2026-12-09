@@ -8,33 +8,32 @@
 ## 1. Test Suites Executed & Observed Outcomes
 
 ### A. Backend & AI Pytest Suite (`..\.venv\Scripts\python.exe -m pytest -v`)
-- **Result:** **46 passed, 0 failed** in `75.84s` (1 PyTorch `FutureWarning` on `torch.jit.load` fallback in Python 3.14).
+- **Result:** **48 passed, 0 failed** in `81.42s` (1 PyTorch `FutureWarning` on `torch.jit.load` fallback in Python 3.14).
 - **Test Modules:**
   - `tests/test_api.py` (**12 passed**): Auth registration/login/duplicate `409`, admin-role rejection (`422`), role-based report submission (`403`), upload MIME/image validation (`415`, `400`), pending-review moderation gate, private lost report isolation (`404`), private evidence HMAC isolation & safety rejection (`422`), full claim/verification/recovery workflow, expired recovery code refusal, RBAC boundaries (`403`/`404`), user-scoped notifications.
   - `tests/test_dl_and_langgraph.py` (**6 passed**): Real `SentenceTransformer` (`all-MiniLM-L6-v2`) semantic similarity ranking, real `OpenCLIP` (`ViT-B-32`) 512-d embeddings & cross-modal text-image scoring, PyTorch `MultimodalFusionNet` training/checkpointing/ROC-AUC validation, PyTorch `LostFoundGNN` training/checkpointing/`GraphAgent` link scoring, `MatchingSupervisorGraph` end-to-end LangGraph execution, ranking metrics (`roc_auc`, `mrr`, `recall@1`, `recall@5`).
-  - `tests/test_hackathon_scenarios.py` (**8 passed**): Distractor separation with contradicting brands/serial digits, concurrent double-claim blocking (`409`) & sequential competing claim flagging (`competing_claims_on_item`), Active Evidence Discovery gap analysis & diagnostic question ranking (`discover_evidence`, `InvestigationAgent`), graceful fallback on failing/missing AI models & corrupt `.pt` checkpoints, security hardening (path traversal `ValueError`, tiny image `422`, blank fields `422`, wrong JWT `type` `401`, Postgres URL normalization, SQL LIKE `%` wildcard escaping, `X-Forwarded-For` proxy-hop handling), recovery code 5-attempt lockout + `403` claimant refusal, EXIF GPS metadata stripping (`test_exif_gps_metadata_stripped_on_upload`), and batch `claims_out`/`matches_out` parity + `/api/admin/evaluation` end-to-end verification (`test_batch_claim_match_serializers_and_evaluation_e2e`).
+  - `tests/test_hackathon_scenarios.py` (**10 passed**): Distractor separation with contradicting brands/serial digits, concurrent double-claim blocking (`409`) & sequential competing claim flagging (`competing_claims_on_item`), Active Evidence Discovery gap analysis & diagnostic question ranking (`discover_evidence`, `InvestigationAgent`), graceful fallback on failing/missing AI models & corrupt `.pt` checkpoints, security hardening (path traversal `ValueError`, tiny image `422`, blank fields `422`, wrong JWT `type` `401`, Postgres URL normalization, SQL LIKE `%` wildcard escaping, `X-Forwarded-For` proxy-hop handling), recovery code 5-attempt lockout + `403` claimant refusal, EXIF GPS metadata stripping (`test_exif_gps_metadata_stripped_on_upload`), batch `claims_out`/`matches_out` parity (`test_batch_claim_match_serializers_and_evaluation_e2e`), production config validation & fail-closed GCS enforcement (`test_production_startup_validation_rejects_unsafe_config`), and full E2E lifecycle + audit/agent trace verification (`test_ai_audit_trail_and_e2e_evidence_integrity`).
   - `tests/test_infra_and_features.py` (**7 passed**): Profile update & password rotation, report edits / multi-photo upload & delete / 5-question cap, 0-question claim path & finder handover confirmation, admin queues & synthetic training triggers, Redis `RateLimiter` / `SharedCache` (with `FakeRedis`), `LocalStorageBackend` & `GCSStorageBackend` (with `FakeGCSClient`), Alembic upgrade/downgrade cycle on SQLite & security response headers.
   - `tests/test_intelligence.py` (**13 passed**): Weight normalization & invalid JSON/negative rejection, weighted sum bounds, category/location/time compatibility, synonym-based text similarity, attribute contradiction penalty, deterministic visual histogram similarity, safe question rules, salted HMAC token digest F1 scoring, bounded triage confidence, `CriticAgent` and `Supervisor` non-approval invariants.
 
 ### B. Frontend Verification (`npm --prefix ANVIS-AI\frontend`)
 - **TypeScript Check (`npm run typecheck` / `tsc --noEmit`):** **0 errors** (exit code 0).
-- **Frontend Unit & Accessibility Tests (`npm test` / `vitest run`):** **8 passed, 0 failed** in `frontend/src/__tests__/app.test.tsx` (1 test file, 7.68s duration):
-  1. `Landing` renders action links, 3D scene fallback in jsdom, and similarity disclaimer.
-  2. `Verify` allows 0-question claim submission without UI deadlock.
-  3. `ReportForm` validates missing `occurred_at` without throwing `RangeError`.
-  4. `MatchResults` displays component breakdown, contradictions, and triage disclaimer.
-  5. `Browse` passes debounced `q`, `location`, `category`, and `AbortSignal` parameters.
-  6. Accessibility & error handling: `SignalMeter` exposes `role="progressbar"` + `aria-valuenow="82"`, `LoadingState` exposes `role="status"`, and `AuthImage` renders accessible `"unavailable"` fallback on failed blob fetch.
-  7. `DemoBanner` renders conditionally on `demo_mode`.
-  8. `ClaimDetail` displays Active Evidence Discovery prompts cleanly and `Login` blocks external `//evil.example` post-login redirect targets.
-- **Production Bundle (`npm run build` / `tsc -b && vite build`):** **Passed** in `7.61s` (`dist/assets/index-CQvSgC0C.js` `276.67 kB` / `88.99 kB` gzip; `three` `525.20 kB` / `130.89 kB` gzip; 14 lazy-loaded route chunks).
+- **Frontend Unit & Accessibility Tests (`npm test` / `vitest run`):** **12 passed, 0 failed** across 2 test files (`frontend/src/__tests__/app.test.tsx` + `a11y.test.tsx`, 7.06s duration):
+  - `app.test.tsx` (**8 passed**): Landing action links/disclaimer, 0-question Verify flow, ReportForm date validation, MatchResults breakdown/contradictions, Browse debounced AbortSignal filters, SignalMeter/LoadingState/AuthImage semantics, DemoBanner toggle, ClaimDetail Evidence Discovery prompts & Login `//evil.example` redirect guard.
+  - `a11y.test.tsx` (**4 passed, 0 `axe-core` violations**): `Landing` landmarks/headings, `Login` & `Register` form/main landmarks, `Layout` skip link + `Escape` mobile drawer close + `Profile` link accessible name (`link-name` fixed), and `ReportForm` form-label rules.
+- **Headless Chrome Lighthouse Audits (live built SPA served by FastAPI):**
+  - `/`: `accessibility = 100`, `best-practices = 100` (only `valid-source-maps` < 1 in best-practices).
+  - `/login`: `accessibility = 100`, `best-practices = 100` (`audits<1: []`).
+  - `/register`: `accessibility = 100`, `best-practices = 100` (`audits<1: []`).
+- **Production Bundle (`npm run build` / `tsc -b && vite build`):** **Passed** in `8.54s` (`dist/assets/index-B9EJK3-3.js` `293.49 kB` / `95.06 kB` gzip; `three` `525.20 kB` / `130.89 kB` gzip).
 
 ### C. Static, Structural & Dependency Checks
 - `python -m compileall -q ANVIS-AI\backend ANVIS-AI\tests`: Passed (`0` syntax errors).
 - `python -m pip check`: Passed (`No broken requirements found`).
 - Python AST security pattern scan across `backend/**/*.py`: Passed (`0` unsafe calls).
+- Built frontend secret grep across `frontend/dist/assets/*.js`: Passed (`0` secret matches).
 - `vercel.json` & `frontend/vercel.json` JSON syntax checks: Passed.
-- `npm --prefix ANVIS-AI\frontend audit --omit=dev`: Reported `2` runtime advisories on `react-router-dom@6.27.0` (mitigated for this SPA; see Security Audit).
+- `npm --prefix ANVIS-AI\frontend audit --omit=dev`: **PASS (`found 0 vulnerabilities`)** after upgrading to `react-router-dom@^7.18.7`. (`npm audit` with devDependencies reports 6 advisories strictly inside `vite`/`esbuild`/`vitest`/`tinypool`).
 
 ---
 

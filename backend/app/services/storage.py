@@ -100,6 +100,7 @@ class GCSStorageBackend:
     def save(self, key: str, data: bytes, content_type: str, metadata: dict[str, str] | None = None) -> StoredObject:
         blob_name = self._blob_name(key)
         blob = self.bucket.blob(blob_name)
+        blob.cache_control = "private, max-age=300"
         if metadata:
             blob.metadata = metadata
         blob.upload_from_string(data, content_type=content_type)
@@ -142,5 +143,7 @@ def get_storage_backend() -> StorageBackend:
         try:
             return GCSStorageBackend(s.gcs_bucket, s.gcs_prefix)
         except Exception as exc:
+            if s.app_env == "production":
+                raise RuntimeError(f"GCS storage init failed in production: {type(exc).__name__}") from exc
             log.error("GCS storage init failed (%s); falling back to local disk", type(exc).__name__)
     return LocalStorageBackend(s.upload_dir)
