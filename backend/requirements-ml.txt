@@ -1,0 +1,4 @@
+# Deep Learning encoders & PyTorch fusion/GNN models.
+# Install CPU torch first: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+open_clip_torch>=2.24
+sentence-transformers>=3.0

@@ -1,0 +1,149 @@
+import "@testing-library/jest-dom/vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "../api";
+import { DemoBanner } from "../components/ui";
+import Browse from "../pages/Browse";
+import Landing from "../pages/Landing";
+import MatchResults from "../pages/MatchResults";
+import ReportForm from "../pages/ReportForm";
+import Verify from "../pages/Verify";
+
+describe("ANVIS AI functional UI tests", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("renders Landing page with action links and disclaimer", () => {
+    render(
+      <MemoryRouter>
+        <Landing />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/Find it\. Investigate it\./i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Get started/i })).toHaveAttribute("href", "/register");
+    expect(screen.getByText(/Similarity scores are triage signals only/i)).toBeInTheDocument();
+  });
+
+  it("allows submitting 0-question claims in Verify without deadlock", async () => {
+    vi.spyOn(api, "get").mockResolvedValueOnce({
+      data: {
+        id: 12,
+        status: "investigating",
+        created_at: "2026-12-09T10:00:00",
+        item_title: "Red water bottle",
+        match_id: 5,
+        recovery_code_issued: false,
+        prompts: ["Describe any marks."],
+        questions: [],
+      },
+    } as never);
+    const postSpy = vi.spyOn(api, "post").mockResolvedValueOnce({ data: { id: 12 } } as never);
+
+    render(
+      <MemoryRouter initialEntries={["/app/claims/12/verify"]}>
+        <Routes>
+          <Route path="/app/claims/:id/verify" element={<Verify />} />
+          <Route path="/app/claims/:id" element={<div>Claim Detail Target</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const btn = await screen.findByRole("button", { name: /Submit statement for staff review/i });
+    fireEvent.click(btn);
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith("/claims/12/answers", { answers: {} });
+    });
+  });
+
+  it("validates missing occurred_at in ReportForm without throwing RangeError", async () => {
+    render(
+      <MemoryRouter initialEntries={["/app/report/lost"]}>
+        <Routes>
+          <Route path="/app/report/:kind" element={<ReportForm />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText(/Item title/i), { target: { value: "Blue wallet" } });
+    fireEvent.change(screen.getByLabelText(/Description/i), { target: { value: "Blue leather wallet lost in hall" } });
+    fireEvent.change(screen.getByLabelText(/Location/i), { target: { value: "Main Hall" } });
+    fireEvent.click(screen.getByRole("button", { name: /Submit report/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/approximate time lost/i);
+  });
+
+  it("renders MatchResults component breakdown, contradictions, and disclaimer", async () => {
+    vi.spyOn(api, "get").mockResolvedValueOnce({
+      data: [
+        {
+          id: 9,
+          score: 0.87,
+          status: "candidate",
+          components: { visual: 0.91, text: 0.84, category: 1.0, location: 1.0, time: 0.9, attributes: 0.5, graph: 0.8 },
+          contradictions: ["colour differs (black vs navy)"],
+          explanation: ["Image similarity 0.91 (open_clip:ViT-B-32)."],
+          scoring_source: "fusion:pytorch:fusion_latest.pt",
+          visual_source: "open_clip:ViT-B-32",
+          claim_id: null,
+          claim_status: null,
+          found_item: {
+            id: 4,
+            title: "Navy backpack",
+            category: "bags",
+            color: "navy",
+            brand: "Wildcraft",
+            distinctive_marks: "red tag",
+            location: "Library",
+            found_at: "2026-12-09T09:00:00",
+            media_urls: [],
+            status: "open",
+          },
+          disclaimer: "Similarity is a triage signal only.",
+        },
+      ],
+    } as never);
+
+    render(
+      <MemoryRouter initialEntries={["/app/reports/1/matches"]}>
+        <Routes>
+          <Route path="/app/reports/:id/matches" element={<MatchResults />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText(/Navy backpack/i)).toBeInTheDocument();
+    expect(screen.getByText(/Contradictions:/i)).toBeInTheDocument();
+    expect(screen.getByText(/colour differs/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Triage score 0\.87/i)).toBeInTheDocument();
+    expect(screen.getByText(/Your lost item/i)).toBeInTheDocument();
+  });
+
+  it("passes q, location, and category filters in Browse", async () => {
+    const getSpy = vi.spyOn(api, "get").mockResolvedValue({ data: [] } as never);
+    render(
+      <MemoryRouter>
+        <Browse />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByPlaceholderText(/Filter location/i), { target: { value: "Library" } });
+    await waitFor(() => {
+      expect(getSpy).toHaveBeenLastCalledWith("/reports", {
+        params: { q: undefined, category: undefined, location: "Library" },
+      });
+    });
+  });
+
+  it("renders DemoBanner only when demo_mode is true", async () => {
+    vi.spyOn(api, "get").mockResolvedValueOnce({ data: { demo_mode: false } } as never);
+    const { rerender } = render(<DemoBanner />);
+    await waitFor(() => expect(screen.queryByText(/Demo mode active/i)).not.toBeInTheDocument());
+
+    vi.spyOn(api, "get").mockResolvedValueOnce({ data: { demo_mode: true } } as never);
+    rerender(<DemoBanner key="on" />);
+    expect(await screen.findByText(/Demo mode active/i)).toBeInTheDocument();
+  });
+});

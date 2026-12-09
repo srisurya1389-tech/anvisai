@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+# Node
+node_modules/
+frontend/dist/
+# Runtime data, secrets, datasets, model weights
+.env
+data/
+*.db
+*.sqlite
+uploads/
+datasets/
+*.pt
+*.pth
+*.onnx
+*.safetensors
+*.ckpt
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

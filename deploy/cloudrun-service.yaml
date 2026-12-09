@@ -1,0 +1,71 @@
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: anvis-ai
+  annotations:
+    run.googleapis.com/ingress: all
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "1"
+        autoscaling.knative.dev/maxScale: "10"
+        run.googleapis.com/cloudsql-instances: PROJECT_ID:REGION:anvis-pg
+    spec:
+      serviceAccountName: anvis-runner@PROJECT_ID.iam.gserviceaccount.com
+      containerConcurrency: 40
+      timeoutSeconds: 300
+      containers:
+        - image: REGION-docker.pkg.dev/PROJECT_ID/anvis/anvis-ai:latest
+          ports:
+            - containerPort: 8080
+          resources:
+            limits:
+              cpu: "2"
+              memory: 4Gi
+          env:
+            - name: APP_ENV
+              value: production
+            - name: DEMO_MODE
+              value: "false"
+            - name: STORAGE_BACKEND
+              value: gcs
+            - name: GCS_BUCKET
+              value: anvis-media-PROJECT_ID
+            - name: GCS_PREFIX
+              value: uploads/
+            - name: VISUAL_MODEL_ENABLED
+              value: "true"
+            - name: TEXT_MODEL_ENABLED
+              value: "true"
+            - name: FUSION_MODEL_PATH
+              value: /app/data/checkpoints/fusion_latest.pt
+            - name: GNN_MODEL_PATH
+              value: /app/data/checkpoints/gnn_latest.pt
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: anvis-secret-key
+                  key: latest
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: anvis-database-url
+                  key: latest
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: anvis-redis-url
+                  key: latest
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 8080
+            periodSeconds: 30
