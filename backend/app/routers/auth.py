@@ -30,7 +30,9 @@ def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
 
 @router.post("/login", response_model=TokenOut)
 def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
-    limiter.hit(f"login:{client_ip(request)}", get_settings().rate_limit_per_minute)
+    limit = get_settings().rate_limit_per_minute
+    limiter.hit(f"login:{client_ip(request)}", limit)
+    limiter.hit(f"login-acct:{body.email}", limit)
     user = db.scalar(select(User).where(User.email == body.email))
     if user is None or not user.is_active or not verify_password(body.password, user.password_hash):
         raise HTTPException(401, "Incorrect email or password")

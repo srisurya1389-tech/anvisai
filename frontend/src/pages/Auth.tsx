@@ -31,7 +31,11 @@ export function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const from = (location.state as { from?: string } | null)?.from ?? "/app";
+  const rawFrom = (location.state as { from?: string } | null)?.from;
+  const from =
+    rawFrom && rawFrom.startsWith("/") && !rawFrom.startsWith("//") && !rawFrom.includes("\\")
+      ? rawFrom
+      : "/app";
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();

@@ -8,10 +8,10 @@ Active Evidence Discovery workflow asks ownership-verification questions; and st
 recovery with one-time codes.
 
 > **What this is:** a runnable end-to-end system with real authentication, role enforcement, a database,
-> an investigation workflow, audit logging, tests, and a React interface.
+> an investigation workflow, OpenCLIP/Sentence-Transformers/PyTorch multimodal fusion + GNN pipelines,
+> LangGraph supervisor orchestration, audit logging, tests, and a React + Three.js interface.
 >
-> **What this is not:** a trained AI system. No model weights are shipped. The matching baseline is
-> transparent weighted logic. See [docs/FEATURE_STATUS.md](docs/FEATURE_STATUS.md) for the exact list.
+> **What this is not:** checkpoints trained on real-world outcome labels (provided training commands use reproducible `synthetic_benchmark` datasets; when no checkpoint or neural encoder is enabled, explicit fallback heuristics run and report `"mode": "fallback"`). See [docs/FEATURE_STATUS.md](docs/FEATURE_STATUS.md) for details.
 
 ---
 
@@ -79,14 +79,16 @@ Then open <http://localhost:8000>. Docker Desktop must be running. The compose f
 
 ```
 ANVIS-AI/
-├── frontend/        React + TypeScript + Vite + Tailwind (14 product screens plus browse and notifications)
-├── backend/         FastAPI, SQLAlchemy, JWT, RBAC, uploads, rate limiting, audit log, seed data
-│   └── app/
-├── intelligence/   Matching: text, attributes, features, visual encoders, scoring, fusion interface
-├── agents/          Deterministic agents: Supervisor, Vision, Description, Matching, Location/Time,
-│                    Graph, Investigation, Verification, Critic, Recovery
-├── tests/           Unit and API integration tests
+├── frontend/        React + TypeScript + Vite + Tailwind + Three.js (20 routes, accessible UI)
+├── backend/
+│   ├── app/         FastAPI, SQLAlchemy, JWT, RBAC, uploads, Redis cache/rate limit, GCS, audit log
+│   ├── intelligence/ CLIP, Sentence-Transformers, Fusion MLP, GNN, Active Evidence Discovery, evaluation
+│   └── agents/      LangGraph StateGraphs & agents: Supervisor, Vision, Description, Matching,
+│                    LocationTime, Graph, Investigation, Verification, Critic, Recovery
+├── alembic/         Database migrations
+├── tests/           Unit, API, Deep Learning, LangGraph, infrastructure, security & scenario tests
 ├── docs/            Architecture, API, threat model, testing, database, Cloud Run, feature status
+├── vercel.json      Multi-service Vercel deployment config (backend + frontend)
 ├── Dockerfile       Multi-stage build (frontend build, then API serving the SPA)
 ├── docker-compose.yml
 ├── .env.example

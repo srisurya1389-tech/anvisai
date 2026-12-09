@@ -144,10 +144,13 @@ export function NetworkScene3D({ className = "", compact = false }: Props) {
     resizeObserver.observe(container);
 
     let rafId = 0;
+    let isVisible = true;
+    const prefersReducedMotion =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const clock = new THREE.Clock();
 
-    const animate = () => {
-      const t = clock.getElapsedTime();
+    const updatePositions = (t: number) => {
       targetRotY = t * 0.18 + pointerOffsetX;
       targetRotX = 0.18 + pointerOffsetY;
 
@@ -180,13 +183,31 @@ export function NetworkScene3D({ className = "", compact = false }: Props) {
       mAttr.needsUpdate = true;
 
       renderer.render(scene, camera);
+    };
+
+    const animate = () => {
+      if (isVisible && document.visibilityState !== "hidden") {
+        updatePositions(clock.getElapsedTime());
+      }
       rafId = window.requestAnimationFrame(animate);
     };
 
-    rafId = window.requestAnimationFrame(animate);
+    const io = typeof IntersectionObserver === "function"
+      ? new IntersectionObserver((entries) => {
+          isVisible = entries[0]?.isIntersecting ?? true;
+        })
+      : null;
+    io?.observe(container);
+
+    if (prefersReducedMotion) {
+      updatePositions(0);
+    } else {
+      rafId = window.requestAnimationFrame(animate);
+    }
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      io?.disconnect();
       resizeObserver.disconnect();
       container.removeEventListener("pointermove", onPointerMove);
       container.removeEventListener("pointerleave", onPointerLeave);

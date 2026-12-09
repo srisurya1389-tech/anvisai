@@ -21,6 +21,8 @@ def evidence_tokens(text: str) -> list[str]:
     for word in re.findall(r"[a-z0-9]+", (text or "").lower()):
         if word in STOPWORDS:
             continue
+        if len(word) > 4 and word.endswith("s") and not word.endswith(("ss", "us", "is")):
+            word = word[:-1]
         if len(word) >= 3 or (word.isdigit() and len(word) >= 2):
             out.add(word)
     return sorted(out)

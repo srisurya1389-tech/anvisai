@@ -15,7 +15,7 @@ import {
   User as UserIcon,
   X,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth";
 import { DemoBanner } from "./ui";
@@ -31,6 +31,15 @@ export default function Layout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
 
   const onLogout = () => {
     logout();
@@ -108,6 +117,12 @@ export default function Layout({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas md:flex-row">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-ink focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:text-white"
+      >
+        Skip to main content
+      </a>
       {/* Mobile top bar */}
       <header className="flex items-center justify-between border-b border-line bg-surface px-4 py-3 md:hidden">
         <Link to="/app" className="flex items-center gap-2">
@@ -116,6 +131,8 @@ export default function Layout({ children }: { children: ReactNode }) {
         </Link>
         <button
           type="button"
+          aria-expanded={mobileOpen}
+          aria-controls="mobile-nav"
           aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
           className="rounded-md border border-line p-1.5 text-ink-muted hover:bg-subtle hover:text-ink"
           onClick={() => setMobileOpen(!mobileOpen)}
@@ -124,7 +141,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         </button>
       </header>
       {mobileOpen && (
-        <nav aria-label="Mobile navigation" className="border-b border-line bg-surface p-3 md:hidden">
+        <nav id="mobile-nav" aria-label="Mobile navigation" className="border-b border-line bg-surface p-3 md:hidden">
           <div className="flex flex-col gap-0.5">{navContent}</div>
           <div className="mt-3 flex items-center justify-between border-t border-line pt-3 text-xs text-ink-muted">
             <span className="truncate">{user?.full_name} · {user?.role}</span>
@@ -157,7 +174,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      <main className="flex-1 overflow-x-hidden">
+      <main id="main-content" tabIndex={-1} className="flex-1 overflow-x-hidden focus:outline-none">
         <div className="mx-auto max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
           <DemoBanner />
           {children}

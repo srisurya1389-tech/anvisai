@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { AlertTriangle } from "lucide-react";
 import { api, errorMessage } from "../api";
 import { AuthImage } from "../components/AuthImage";
-import { Card, ErrorText, PageHeader, SignalMeter, StatusBadge } from "../components/ui";
+import { Card, ErrorText, LoadingState, PageHeader, SignalMeter, StatusBadge } from "../components/ui";
 import type { Match } from "../types";
 
 export default function MatchDetail() {
@@ -35,7 +35,7 @@ export default function MatchDetail() {
   };
 
   if (error && !match) return <ErrorText message={error} />;
-  if (!match) return <p className="text-sm text-ink-muted">Loading match…</p>;
+  if (!match) return <LoadingState label="Loading match…" />;
 
   const f = match.found_item;
   return (

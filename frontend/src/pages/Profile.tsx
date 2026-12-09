@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, errorMessage } from "../api";
 import { useAuth } from "../auth";
-import { Card, ErrorText, MetricTile, PageHeader } from "../components/ui";
+import { Card, ErrorText, LoadingState, MetricTile, PageHeader } from "../components/ui";
 import type { UserProfile } from "../types";
 
 export default function Profile() {
@@ -48,7 +48,8 @@ export default function Profile() {
     } catch (err) { setError(errorMessage(err)); }
   };
 
-  if (!profile) return <ErrorText message={error} />;
+  if (error && !profile) return <ErrorText message={error} />;
+  if (!profile) return <LoadingState label="Loading profile…" />;
 
   return (
     <>

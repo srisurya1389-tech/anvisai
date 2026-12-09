@@ -50,15 +50,32 @@ export function MetricTile({ label, value, hint }: { label: string; value: strin
 
 export function SignalMeter({ label, value }: { label: string; value: number }) {
   const pct = Math.max(0, Math.min(100, Math.round(value * 100)));
+  const cleanLabel = label.replace(/_/g, " ");
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between text-xs">
-        <span className="capitalize text-ink-muted">{label.replace(/_/g, " ")}</span>
+        <span className="capitalize text-ink-muted">{cleanLabel}</span>
         <span className="font-mono font-medium text-ink tabular-nums">{pct}%</span>
       </div>
-      <div className="h-1.5 w-full overflow-hidden rounded-full bg-subtle">
+      <div
+        role="progressbar"
+        aria-label={`${cleanLabel} similarity`}
+        aria-valuenow={pct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        className="h-1.5 w-full overflow-hidden rounded-full bg-subtle"
+      >
         <div className="h-full rounded-full bg-ink/85 transition-all duration-500 ease-out" style={{ width: `${pct}%` }} />
       </div>
+    </div>
+  );
+}
+
+export function LoadingState({ label = "Loading…" }: { label?: string }) {
+  return (
+    <div role="status" aria-live="polite" className="flex items-center gap-2 py-4 text-sm text-ink-muted">
+      <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-line-strong border-t-ink" aria-hidden="true" />
+      <span>{label}</span>
     </div>
   );
 }

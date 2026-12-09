@@ -16,6 +16,8 @@ class CriticAgent:
             flags.append("claimant_is_finder")
         if ctx.get("prior_claims_same_item", 0) >= 2:
             flags.append("multiple_claims_same_item")
+        if ctx.get("competing_claims_same_item", 0) >= 1:
+            flags.append("competing_claims_on_item")
         if ctx.get("claims_last_24h", 0) >= 5:
             flags.append("claim_burst")
         if ctx.get("contradictions"):

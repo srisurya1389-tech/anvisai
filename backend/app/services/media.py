@@ -4,7 +4,7 @@ from io import BytesIO
 from pathlib import Path
 
 from fastapi import HTTPException, UploadFile
-from PIL import Image
+from PIL import Image, ImageOps
 
 from ..config import get_settings
 from ..models import MediaFile
@@ -13,6 +13,11 @@ from .runtime import get_runtime
 from .storage import GCSStorageBackend, LocalStorageBackend, get_storage_backend
 
 EXT = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
+PIL_FORMATS = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
+MAX_IMAGE_PIXELS = 16_000_000
+MAX_IMAGE_DIM = 6000
+MIN_IMAGE_DIM = 8
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 
 
 def detect_image_type(head: bytes) -> str | None:
@@ -38,10 +43,29 @@ def read_upload(upload: UploadFile) -> tuple[bytes, str]:
         raise HTTPException(415, "Only JPEG, PNG or WEBP images are accepted")
     try:
         with Image.open(BytesIO(data)) as img:
+            w, h = img.size
+            if w < MIN_IMAGE_DIM or h < MIN_IMAGE_DIM or w > MAX_IMAGE_DIM or h > MAX_IMAGE_DIM or w * h > MAX_IMAGE_PIXELS:
+                raise HTTPException(422, f"Image dimensions must be between {MIN_IMAGE_DIM}px and {MAX_IMAGE_DIM}px")
+            if img.format != PIL_FORMATS[ctype]:
+                raise HTTPException(415, "Image header does not match file format")
             img.verify()
+        # Strip EXIF/GPS/device metadata and normalize orientation into clean pixel bytes
+        with Image.open(BytesIO(data)) as src:
+            cleaned_img = ImageOps.exif_transpose(src)
+            fmt = PIL_FORMATS[ctype]
+            if fmt == "JPEG" and cleaned_img.mode not in ("RGB", "L"):
+                cleaned_img = cleaned_img.convert("RGB")
+            stripped = BytesIO()
+            save_kwargs: dict = {"format": fmt}
+            if fmt == "JPEG":
+                save_kwargs["quality"] = 92
+            cleaned_img.save(stripped, **save_kwargs)
+            clean_bytes = stripped.getvalue()
+    except HTTPException:
+        raise
     except Exception:
         raise HTTPException(400, "File is not a valid image")
-    return data, ctype
+    return clean_bytes, ctype
 
 
 def store_media(db, report_id: int, data: bytes, ctype: str, storage=None) -> MediaFile:

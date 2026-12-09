@@ -55,13 +55,13 @@ def _vision_node(state: MatchingState) -> MatchingState:
     findings: dict[int, dict] = {}
     lost_view = state["lost_view"]
     lost_sigs = lost_view.all_visuals()
-    lost_out = agent.run(lost_sigs[0] if lost_sigs else None)
+    lost_out = agent.run(lost_sigs)
     findings[lost_view.report_id] = lost_out.data
     traces.extend(lost_out.traces)
     for cand in state["candidates"]:
         fv = cand["found_view"]
         fsigs = fv.all_visuals()
-        out = agent.run(fsigs[0] if fsigs else None)
+        out = agent.run(fsigs)
         findings[fv.report_id] = out.data
         traces.extend(out.traces)
     return {"vision_findings": findings, "traces": traces}
@@ -183,6 +183,10 @@ class ClaimState(TypedDict, total=False):
     phase: str  # "open" | "evaluate"
     item_text: str
     claimant_statement: str
+    category: str | None
+    lost_text: str | None
+    match_components: dict | None
+    match_contradictions: list[str]
     private_checks: list[dict]
     checks: list[dict]
     answers: dict[int, str]
@@ -192,6 +196,7 @@ class ClaimState(TypedDict, total=False):
     claimant_id: int
     finder_id: int
     prior_claims_same_item: int
+    competing_claims_same_item: int
     claims_last_24h: int
     investigation_data: dict
     verification_data: dict
@@ -210,6 +215,10 @@ def _investigation_node(state: ClaimState) -> ClaimState:
         item_text=state["item_text"],
         claimant_statement=state["claimant_statement"],
         private_checks=state["private_checks"],
+        category=state.get("category"),
+        lost_text=state.get("lost_text"),
+        match_components=state.get("match_components"),
+        match_contradictions=state.get("match_contradictions"),
     )
     traces = [Trace("supervisor", "opened investigation", {"checks": len(state["private_checks"])}, "admin")]
     traces.extend(out.traces)
@@ -231,6 +240,7 @@ def _critic_node(state: ClaimState) -> ClaimState:
         "claimant_id": state["claimant_id"],
         "finder_id": state["finder_id"],
         "prior_claims_same_item": state.get("prior_claims_same_item", 0),
+        "competing_claims_same_item": state.get("competing_claims_same_item", 0),
         "claims_last_24h": state.get("claims_last_24h", 0),
         "contradictions": state.get("contradictions", []),
         "pass_ratio": ver["pass_ratio"],

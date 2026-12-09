@@ -7,7 +7,7 @@ from ..deps import get_current_user
 from ..models import Claim, Match, Report, User
 from ..ratelimit import limiter
 from ..schemas import AnswersIn
-from ..serializers import claim_out, timeline_out
+from ..serializers import claim_out, claims_out, timeline_out
 from ..services.claims import ClaimStateError, submit_answers
 from ..services.runtime import get_runtime
 
@@ -38,9 +38,9 @@ def my_claims(user: User = Depends(get_current_user), db: Session = Depends(get_
             .where(Report.reporter_id == user.id)
             .order_by(Claim.id.desc())
         ).all()
-        return [claim_out(db, c, user) for c in rows]
+        return claims_out(db, rows, user)
     rows = db.scalars(select(Claim).where(Claim.claimant_id == user.id).order_by(Claim.id.desc())).all()
-    return [claim_out(db, c, user) for c in rows]
+    return claims_out(db, rows, user)
 
 
 @router.get("/{claim_id}")
@@ -61,6 +61,14 @@ def answer_verification(claim_id: int, body: AnswersIn, user: User = Depends(get
         raise HTTPException(422, "Invalid check identifier")
     if any(not v or len(v) > 300 for v in answers.values()):
         raise HTTPException(422, "Each answer must be 1-300 characters")
+    from ..models import Investigation, VerificationCheck
+
+    inv = db.scalar(select(Investigation).where(Investigation.claim_id == claim.id))
+    valid_ids = {
+        c.id for c in db.scalars(select(VerificationCheck).where(VerificationCheck.investigation_id == inv.id)).all()
+    } if inv else set()
+    if set(answers) - valid_ids:
+        raise HTTPException(422, "Unexpected verification check identifier")
     try:
         submit_answers(db, claim, answers, get_runtime())
     except ClaimStateError as exc:

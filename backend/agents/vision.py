@@ -21,19 +21,27 @@ def _nearest_colour(rgb: tuple[int, int, int]) -> str:
 
 
 class VisionAgent:
-    """Describes dominant colours from the colour histogram (approximate)."""
+    """Describes dominant colours across uploaded item photographs (approximate)."""
 
     name = "vision"
 
-    def run(self, signature: VisualSignature | None) -> AgentOutput:
-        if signature is None or not signature.hist:
-            data = {"available": False, "dominant_colours": []}
+    def run(self, signature: VisualSignature | list[VisualSignature] | tuple[VisualSignature, ...] | None) -> AgentOutput:
+        if isinstance(signature, (list, tuple)):
+            sigs = [s for s in signature if s and s.hist]
+        elif signature is not None and signature.hist:
+            sigs = [signature]
         else:
-            top = sorted(range(len(signature.hist)), key=lambda i: -signature.hist[i])[:3]
-            names = []
-            for i in top:
-                n = _nearest_colour(_bin_to_rgb(i))
-                if n not in names:
-                    names.append(n)
-            data = {"available": True, "dominant_colours": names}
+            sigs = []
+
+        if not sigs:
+            data = {"available": False, "photo_count": 0, "dominant_colours": []}
+        else:
+            names: list[str] = []
+            for sig in sigs:
+                top = sorted(range(len(sig.hist)), key=lambda i: -sig.hist[i])[:3]
+                for i in top:
+                    n = _nearest_colour(_bin_to_rgb(i))
+                    if n not in names:
+                        names.append(n)
+            data = {"available": True, "photo_count": len(sigs), "dominant_colours": names[:5]}
         return AgentOutput(data, [Trace(self.name, "described image", data, "admin")])

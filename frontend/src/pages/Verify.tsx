@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, errorMessage } from "../api";
-import { Card, ErrorText, PageHeader } from "../components/ui";
+import { Card, ErrorText, LoadingState, PageHeader } from "../components/ui";
 import type { Claim } from "../types";
 
 export default function Verify() {
@@ -33,7 +33,8 @@ export default function Verify() {
     }
   };
 
-  if (!claim) return <ErrorText message={error} />;
+  if (error && !claim) return <ErrorText message={error} />;
+  if (!claim) return <LoadingState label="Loading verification form…" />;
   const editable = claim.status === "investigating";
 
   return (

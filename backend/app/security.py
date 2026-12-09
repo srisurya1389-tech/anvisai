@@ -27,13 +27,27 @@ def verify_password(password: str, password_hash: str) -> bool:
 def create_access_token(user_id: int, role: str) -> str:
     s = get_settings()
     now = utcnow()
-    payload = {"sub": str(user_id), "role": role, "iat": now,
-               "exp": now + timedelta(minutes=s.access_token_minutes)}
+    payload = {
+        "sub": str(user_id),
+        "role": role,
+        "type": "access",
+        "jti": secrets.token_hex(8),
+        "iat": now,
+        "exp": now + timedelta(minutes=s.access_token_minutes),
+    }
     return jwt.encode(payload, s.secret_key, algorithm=JWT_ALGORITHM)
 
 
 def decode_access_token(token: str) -> dict:
-    return jwt.decode(token, get_settings().secret_key, algorithms=[JWT_ALGORITHM])
+    payload = jwt.decode(
+        token,
+        get_settings().secret_key,
+        algorithms=[JWT_ALGORITHM],
+        options={"require": ["sub", "exp", "iat"]},
+    )
+    if payload.get("type") not in (None, "access"):
+        raise jwt.InvalidTokenError("Unexpected token type")
+    return payload
 
 
 def generate_recovery_code() -> str:

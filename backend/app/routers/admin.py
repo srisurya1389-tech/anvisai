@@ -1,7 +1,7 @@
 """Administrator endpoints. Every route requires role=admin, checked against the database."""
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -13,7 +13,7 @@ from ..db import get_db
 from ..deps import require_roles
 from ..models import AgentEvent, AuditLog, Claim, Match, RecoveryCode, Report, User, VerificationCheck
 from ..schemas import AdminReportStatusIn, AdminUserUpdateIn, DecisionIn, TrainModelIn
-from ..serializers import claim_out, report_out
+from ..serializers import claim_out, claims_out, report_out, reports_out
 from ..services.audit import audit
 from ..services.claims import ClaimStateError, decide_claim
 from ..services.runtime import get_runtime, reset_runtime
@@ -55,10 +55,17 @@ def review_queue(
     if report_type and report_type != "all":
         stmt = stmt.where(Report.report_type == report_type)
     if q:
-        like = f"%{q.strip()}%"
-        stmt = stmt.where(or_(Report.title.ilike(like), Report.description.ilike(like), Report.location_text.ilike(like)))
+        esc = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        like = f"%{esc}%"
+        stmt = stmt.where(
+            or_(
+                Report.title.ilike(like, escape="\\"),
+                Report.description.ilike(like, escape="\\"),
+                Report.location_text.ilike(like, escape="\\"),
+            )
+        )
     rows = db.scalars(stmt.order_by(Report.id.desc()).limit(200)).all()
-    return [report_out(db, r, admin) for r in rows]
+    return reports_out(db, rows, admin)
 
 
 @router.post("/reports/{report_id}/review")
@@ -139,7 +146,7 @@ def claims_queue(status: str | None = None, admin: User = Depends(admin_only), d
     stmt = select(Claim).order_by(Claim.id.desc())
     if status and status != "all":
         stmt = stmt.where(Claim.status == status)
-    return [claim_out(db, c, admin) for c in db.scalars(stmt.limit(200)).all()]
+    return claims_out(db, db.scalars(stmt.limit(200)).all(), admin)
 
 
 @router.get("/claims/{claim_id}")
@@ -172,15 +179,15 @@ def decide(claim_id: int, body: DecisionIn, admin: User = Depends(admin_only), d
 
 
 @router.get("/audit")
-def audit_log(limit: int = 200, admin: User = Depends(admin_only), db: Session = Depends(get_db)):
-    rows = db.scalars(select(AuditLog).order_by(AuditLog.id.desc()).limit(min(limit, 500))).all()
+def audit_log(limit: int = Query(200, ge=1, le=500), admin: User = Depends(admin_only), db: Session = Depends(get_db)):
+    rows = db.scalars(select(AuditLog).order_by(AuditLog.id.desc()).limit(limit)).all()
     return [{"id": a.id, "actor_id": a.actor_id, "action": a.action, "entity": a.entity,
              "entity_id": a.entity_id, "detail": a.detail, "created_at": a.created_at.isoformat()} for a in rows]
 
 
 @router.get("/agent-events")
-def agent_events(limit: int = 200, admin: User = Depends(admin_only), db: Session = Depends(get_db)):
-    rows = db.scalars(select(AgentEvent).order_by(AgentEvent.id.desc()).limit(min(limit, 500))).all()
+def agent_events(limit: int = Query(200, ge=1, le=500), admin: User = Depends(admin_only), db: Session = Depends(get_db)):
+    rows = db.scalars(select(AgentEvent).order_by(AgentEvent.id.desc()).limit(limit)).all()
     return [{"id": e.id, "agent": e.agent, "action": e.action, "detail": e.detail, "claim_id": e.claim_id,
              "match_id": e.match_id, "created_at": e.created_at.isoformat()} for e in rows]
 

@@ -32,8 +32,13 @@ def create_app() -> FastAPI:
     s = get_settings()
     configure_logging(s.log_level)
     app = FastAPI(title="ANVIS AI API", version="0.2.0", lifespan=lifespan)
-    app.add_middleware(CORSMiddleware, allow_origins=s.cors_origin_list, allow_credentials=True,
-                       allow_methods=["*"], allow_headers=["*"])
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=s.cors_origin_list,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "Accept"],
+    )
 
     @app.middleware("http")
     async def security_headers(request, call_next):
@@ -41,6 +46,11 @@ def create_app() -> FastAPI:
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+        path = request.url.path
+        if path.startswith(("/api/auth/", "/api/admin/", "/api/claims/", "/api/recoveries/", "/api/profile")):
+            response.headers.setdefault("Cache-Control", "no-store")
         return response
 
     @app.exception_handler(Exception)

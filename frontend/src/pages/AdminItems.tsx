@@ -84,7 +84,7 @@ export default function AdminItems() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3.5">
           <h2 className="text-sm font-semibold text-ink">All reported items ({reports.length})</h2>
           <div className="flex flex-wrap gap-2">
-            <input className="input w-44 py-1.5 text-xs" placeholder="Search title/location…" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input aria-label="Search reports" className="input w-44 py-1.5 text-xs" placeholder="Search title/location…" value={q} onChange={(e) => setQ(e.target.value)} />
             <select className="input w-28 py-1.5 text-xs" aria-label="Report type filter" value={reportType} onChange={(e) => setReportType(e.target.value)}>
               <option value="all">All types</option>
               <option value="lost">Lost</option>

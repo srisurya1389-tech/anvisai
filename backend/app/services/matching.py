@@ -1,4 +1,4 @@
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 
 from agents.description import DescriptionAgent
 from agents.supervisor import Supervisor
@@ -125,7 +125,6 @@ def ensure_graph_links(db, report: Report) -> None:
 
 
 def run_matching(db, lost: Report, runtime: Runtime, actor_id: int) -> list[Match]:
-    lost_view = item_view(db, lost, runtime)
     candidates = db.scalars(
         select(Report).where(
             Report.report_type == "found",
@@ -138,32 +137,88 @@ def run_matching(db, lost: Report, runtime: Runtime, actor_id: int) -> list[Matc
         db.commit()
         return []
 
-    edges = [
-        {"src": e.src, "dst": e.dst, "relation": e.relation}
-        for e in db.scalars(select(GraphEdge)).all()
-    ]
     all_reports = {lost.id: lost, **{c.id: c for c in candidates}}
-    media_counts = {
-        rid: db.scalar(select(MediaFile.id).where(MediaFile.report_id == rid).limit(1)) is not None
-        for rid in all_reports
+    report_ids = list(all_reports.keys())
+    report_keys = [f"report:{rid}" for rid in report_ids]
+
+    # Batch-load MediaFile, Location, and existing Match records to prevent N+1 queries
+    media_by_rep: dict[int, list[VisualSignature]] = {rid: [] for rid in report_ids}
+    for mf in db.scalars(select(MediaFile).where(MediaFile.report_id.in_(report_ids)).order_by(MediaFile.id)).all():
+        if mf.signature_json:
+            media_by_rep[mf.report_id].append(VisualSignature.from_dict(mf.signature_json))
+
+    loc_ids = list({r.location_id for r in all_reports.values() if r.location_id})
+    locs = {loc.id: loc for loc in db.scalars(select(Location).where(Location.id.in_(loc_ids))).all()} if loc_ids else {}
+
+    def _fast_view(rep: Report) -> ItemView:
+        visuals = tuple(media_by_rep.get(rep.id, ()))
+        loc = locs.get(rep.location_id) if rep.location_id else None
+        text_sig = ensure_text_signature(db, rep, runtime)
+        return ItemView(
+            report_id=rep.id,
+            category=rep.category,
+            location_id=rep.location_id,
+            location_zone=loc.zone if loc else None,
+            occurred_at=rep.occurred_at,
+            text=report_text(rep),
+            visual=visuals[0] if visuals else None,
+            visuals=visuals,
+            text_sig=text_sig,
+        )
+
+    lost_view = _fast_view(lost)
+
+    # Load 2-hop neighborhood graph around lost + candidates rather than full-table scan
+    hop1_rows = db.scalars(
+        select(GraphEdge).where(or_(GraphEdge.src.in_(report_keys), GraphEdge.dst.in_(report_keys)))
+    ).all()
+    anchor_nodes = {e.dst for e in hop1_rows if e.src in report_keys} | {
+        e.src for e in hop1_rows if e.dst in report_keys
     }
+    if anchor_nodes:
+        hop2_rows = db.scalars(
+            select(GraphEdge).where(
+                or_(GraphEdge.src.in_(list(anchor_nodes)), GraphEdge.dst.in_(list(anchor_nodes)))
+            )
+        ).all()
+    else:
+        hop2_rows = []
+    seen_edge_ids: set[int] = set()
+    edges: list[dict] = []
+    for e in (*hop1_rows, *hop2_rows):
+        if e.id not in seen_edge_ids:
+            seen_edge_ids.add(e.id)
+            edges.append({"src": e.src, "dst": e.dst, "relation": e.relation})
+
     node_meta = {
         f"report:{rid}": {
             "report_type": r.report_type,
             "category": r.category,
-            "has_image": media_counts.get(rid, False),
+            "has_image": bool(media_by_rep.get(rid)),
         }
         for rid, r in all_reports.items()
     }
 
     cand_inputs = [
-        {"found_view": item_view(db, found, runtime), "found_meta": report_meta(db, found)}
+        {
+            "found_view": _fast_view(found),
+            "found_meta": {
+                "location_id": found.location_id,
+                "zone": locs[found.location_id].zone if found.location_id in locs else None,
+                "occurred_at": found.occurred_at,
+            },
+        }
         for found in candidates
     ]
+    lost_meta = {
+        "location_id": lost.location_id,
+        "zone": locs[lost.location_id].zone if lost.location_id in locs else None,
+        "occurred_at": lost.occurred_at,
+    }
 
     wf = Supervisor().run_matching(
         lost_view=lost_view,
-        lost_meta=report_meta(db, lost),
+        lost_meta=lost_meta,
         candidates=cand_inputs,
         edges=edges,
         node_meta=node_meta,
@@ -174,13 +229,26 @@ def run_matching(db, lost: Report, runtime: Runtime, actor_id: int) -> list[Matc
         gnn_engine=runtime.gnn,
     )
 
+    existing_matches = {
+        m.found_report_id: m
+        for m in db.scalars(select(Match).where(Match.lost_report_id == lost.id)).all()
+    }
+    existing_cand_edges = {
+        e.dst
+        for e in db.scalars(
+            select(GraphEdge).where(
+                GraphEdge.src == f"report:{lost.id}",
+                GraphEdge.relation == "candidate_for",
+            )
+        ).all()
+    }
+
     results: list[Match] = []
+    match_traces: list[tuple[Match, list]] = []
     for item in wf["ranked_results"]:
         found_id = item["found_report_id"]
         res = item["result"]
-        match = db.scalar(
-            select(Match).where(Match.lost_report_id == lost.id, Match.found_report_id == found_id)
-        )
+        match = existing_matches.get(found_id)
         if match is None:
             match = Match(lost_report_id=lost.id, found_report_id=found_id, created_at=utcnow())
             db.add(match)
@@ -190,19 +258,17 @@ def run_matching(db, lost: Report, runtime: Runtime, actor_id: int) -> list[Matc
         match.contradictions = res.contradictions
         match.scoring_source = res.scoring_source
         match.visual_source = res.visual_source
-        db.flush()
 
-        exists = db.scalar(
-            select(GraphEdge.id).where(
-                GraphEdge.src == f"report:{lost.id}",
-                GraphEdge.dst == f"report:{found_id}",
-                GraphEdge.relation == "candidate_for",
-            )
-        )
-        if exists is None:
-            db.add(GraphEdge(src=f"report:{lost.id}", dst=f"report:{found_id}", relation="candidate_for"))
-        record_traces(db, item["traces"], match_id=match.id)
+        dst_key = f"report:{found_id}"
+        if dst_key not in existing_cand_edges:
+            db.add(GraphEdge(src=f"report:{lost.id}", dst=dst_key, relation="candidate_for"))
+            existing_cand_edges.add(dst_key)
+        match_traces.append((match, item["traces"]))
         results.append(match)
+
+    db.flush()
+    for match, traces in match_traces:
+        record_traces(db, traces, match_id=match.id)
 
     # Record supervisor & agent-level traces for observability
     non_pair_traces = [t for t in wf["traces"] if t.agent != "matching"]

@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from agents.base import Trace
 from agents.recovery import RecoveryAgent
@@ -22,11 +22,17 @@ class ClaimStateError(ValueError):
 
 
 def open_claim(db, match: Match, claimant_id: int, statement: str, runtime: Runtime) -> Claim:
-    found = db.get(Report, match.found_report_id)
-    if found.status != "open":
-        raise ClaimStateError("this found item already has an active claim")
     if match.status == "claimed":
         raise ClaimStateError("this match has already been recovered")
+    locked = db.execute(
+        update(Report)
+        .where(Report.id == match.found_report_id, Report.status == "open")
+        .values(status="under_investigation")
+    )
+    if locked.rowcount == 0:
+        raise ClaimStateError("this found item already has an active claim")
+    found = db.get(Report, match.found_report_id)
+    lost = db.get(Report, match.lost_report_id)
 
     claim = Claim(match_id=match.id, claimant_id=claimant_id, statement=statement,
                   status="investigating", created_at=utcnow())
@@ -38,6 +44,10 @@ def open_claim(db, match: Match, claimant_id: int, statement: str, runtime: Runt
         item_text=item_view(db, found).text,
         claimant_statement=statement,
         private_checks=[{"private_evidence_id": p.id, "question": p.question_text} for p in privates],
+        category=found.category,
+        lost_text=item_view(db, lost).text if lost else None,
+        match_components=match.components,
+        match_contradictions=match.contradictions,
     )
     d = out.data
     inv = Investigation(claim_id=claim.id,
@@ -51,7 +61,6 @@ def open_claim(db, match: Match, claimant_id: int, statement: str, runtime: Runt
     for q in d["questions"]:
         db.add(VerificationCheck(investigation_id=inv.id, private_evidence_id=q["private_evidence_id"],
                                  question_text=q["question"], status="pending"))
-    found.status = "under_investigation"
     match.status = "candidate"
     db.flush()
     record_traces(db, out.traces, claim_id=claim.id, investigation_id=inv.id)
@@ -84,13 +93,18 @@ def submit_answers(db, claim: Claim, answers: dict[int, str], runtime: Runtime) 
     since = utcnow() - timedelta(hours=24)
     prior = db.scalar(select(func.count(Claim.id)).join(Match, Claim.match_id == Match.id)
                       .where(Claim.claimant_id == claim.claimant_id, Match.found_report_id == found.id)) or 0
+    competing = db.scalar(
+        select(func.count(Claim.id))
+        .join(Match, Claim.match_id == Match.id)
+        .where(Match.found_report_id == found.id, Claim.claimant_id != claim.claimant_id)
+    ) or 0
     recent = db.scalar(select(func.count(Claim.id))
                        .where(Claim.claimant_id == claim.claimant_id, Claim.created_at >= since)) or 0
 
     result = Supervisor().evaluate(
         checks=inputs, answers=answers, secret=runtime.secret, contradictions=inv.contradictions,
         match_score=match.score, claimant_id=claim.claimant_id, finder_id=found.reporter_id,
-        prior_claims_same_item=prior - 1, claims_last_24h=recent,
+        prior_claims_same_item=prior - 1, competing_claims_same_item=competing, claims_last_24h=recent,
     )
     graded = {r["check_id"]: r for r in result["verification"]["results"]}
     for c in checks:

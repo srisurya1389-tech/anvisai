@@ -13,7 +13,19 @@ def notify(db, user_id: int, message: str, link: str | None = None) -> None:
 
 
 def record_traces(db, traces, claim_id=None, investigation_id=None, match_id=None) -> None:
-    for t in traces:
-        db.add(AgentEvent(agent=t.agent, action=t.action, detail=t.detail, visibility=t.visibility,
-                          claim_id=claim_id, investigation_id=investigation_id, match_id=match_id,
-                          created_at=utcnow()))
+    now = utcnow()
+    rows = [
+        AgentEvent(
+            agent=t.agent,
+            action=t.action,
+            detail=t.detail,
+            visibility=t.visibility,
+            claim_id=claim_id,
+            investigation_id=investigation_id,
+            match_id=match_id,
+            created_at=now,
+        )
+        for t in traces
+    ]
+    if rows:
+        db.add_all(rows)

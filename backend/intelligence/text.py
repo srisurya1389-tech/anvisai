@@ -30,17 +30,27 @@ COLOR_ALIASES = {"gray": "grey", "violet": "purple", "golden": "gold", "silvery"
 BRANDS = frozenset({
     "apple", "samsung", "dell", "hp", "lenovo", "asus", "acer", "sony", "boat", "noise",
     "nike", "adidas", "puma", "fossil", "casio", "titan", "logitech", "levis",
-    "wildcraft", "skybags", "milton", "tupperware",
+    "wildcraft", "skybags", "milton", "tupperware", "anker", "jbl", "bose", "beats",
+    "hydroflask", "stanley", "yeti", "rayban", "oakley", "herschel", "samsonite", "kindle",
 })
 
 
+def _singularise(word: str) -> str:
+    if len(word) > 4 and word.endswith(("ches", "shes", "xes", "zes")):
+        return word[:-2]
+    if len(word) > 4 and word.endswith("s") and not word.endswith(("ss", "us", "is")):
+        return word[:-1]
+    return word
+
+
 def tokenize(text: str) -> list[str]:
-    """Lower-case word tokens with stopwords removed and synonyms canonicalised."""
+    """Lower-case word tokens with stopwords removed, light plural normalisation, and synonyms canonicalised."""
     out: list[str] = []
     for word in re.findall(r"[a-z0-9]+", (text or "").lower()):
         if len(word) < 2 or word in STOPWORDS:
             continue
-        out.append(SYNONYMS.get(word, word))
+        canon = SYNONYMS.get(word, word)
+        out.append(_singularise(canon))
     return out
 
 
@@ -112,7 +122,11 @@ class SentenceTransformerTextEncoder:
 
         self.model_name = model_name
         self.name = f"sentence-transformers:{model_name}"
-        self.model = SentenceTransformer(model_name, device="cpu")
+        try:
+            # Prefer cached weights first to avoid multi-second HuggingFace Hub retry stalls offline
+            self.model = SentenceTransformer(model_name, device="cpu", local_files_only=True)
+        except Exception:
+            self.model = SentenceTransformer(model_name, device="cpu")
 
     def encode(self, text: str) -> TextSignature:
         cleaned = (text or "").strip()

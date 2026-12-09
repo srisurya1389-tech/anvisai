@@ -99,7 +99,18 @@ limiter = RateLimiter()
 
 
 def client_ip(request: Request) -> str:
-    forwarded = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
-    if forwarded:
-        return forwarded
-    return request.client.host if request.client else "unknown"
+    """Resolve client IP safely without letting arbitrary X-Forwarded-For values spoof identity."""
+    # Prefer Vercel's overwritten header or X-Real-IP; otherwise take the rightmost proxy hop or direct peer.
+    vercel_ip = request.headers.get("X-Vercel-Forwarded-For", "").split(",")[0].strip()
+    if vercel_ip:
+        return vercel_ip
+    real_ip = request.headers.get("X-Real-IP", "").strip()
+    if real_ip:
+        return real_ip
+    direct_host = request.client.host if request.client else ""
+    if direct_host in ("127.0.0.1", "::1", "testclient", "localhost"):
+        return direct_host or "unknown"
+    forwarded_hops = [h.strip() for h in request.headers.get("X-Forwarded-For", "").split(",") if h.strip()]
+    if forwarded_hops:
+        return forwarded_hops[-1]
+    return direct_host or "unknown"

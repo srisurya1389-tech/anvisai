@@ -68,4 +68,10 @@ def get_settings() -> Settings:
     if s.app_env == "production" and not _ON_VERCEL:
         if s.secret_key == DEFAULT_SECRET or len(s.secret_key) < 32:
             raise RuntimeError("SECRET_KEY must be set to a random value of at least 32 characters in production")
+    elif _ON_VERCEL and (s.secret_key == DEFAULT_SECRET or len(s.secret_key) < 32):
+        import logging
+
+        logging.getLogger("anvis.config").warning(
+            "SECRET_KEY is not set to a strong 32+ character secret on Vercel; configure SECRET_KEY in project settings."
+        )
     return s

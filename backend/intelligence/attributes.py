@@ -6,19 +6,24 @@ import re
 from .text import BRANDS, COLOR_ALIASES, COLORS, canonical_tokens
 
 MARK_WORDS = frozenset({
-    "scratch", "scratches", "dent", "dented", "sticker", "stickers", "crack", "cracked",
+    "scratch", "dent", "dented", "sticker", "crack", "cracked",
     "engraving", "engraved", "tear", "torn", "stain", "patch",
+    "monogram", "initial", "keychain", "charm", "lanyard", "zipper",
+    "chipped", "faded", "scuff", "scuffed", "peeling", "strap",
 })
 
 
 def extract_attributes(text: str) -> dict[str, list[str]]:
-    words = re.findall(r"[a-z]+", (text or "").lower())
+    raw = text or ""
+    words = re.findall(r"[a-z]+", raw.lower())
     colors = sorted({COLOR_ALIASES.get(w, w) for w in words if COLOR_ALIASES.get(w, w) in COLORS})
-    tokens = canonical_tokens(text)
+    tokens = canonical_tokens(raw)
+    serials = set(re.findall(r"\d{4,}", raw))
+    serials |= {s.lower() for s in re.findall(r"\b[a-z]{1,4}-?\d{3,}[a-z0-9]*\b", raw, flags=re.IGNORECASE)}
     return {
         "colors": colors,
         "brands": sorted(tokens & BRANDS),
-        "numbers": sorted(set(re.findall(r"\d{4,}", text or ""))),
+        "numbers": sorted(serials),
         "marks": sorted(tokens & MARK_WORDS),
     }
 
@@ -61,6 +66,14 @@ def attribute_similarity(first: dict, second: dict) -> tuple[float, list[str], l
         else:
             contradictions.append("identifying digits differ")
             dims.append(0.0)
+
+    a_marks, b_marks = set(first.get("marks", [])), set(second.get("marks", []))
+    if a_marks and b_marks:
+        if a_marks & b_marks:
+            matches.append(f"distinctive marks: {', '.join(sorted(a_marks & b_marks))}")
+            dims.append(len(a_marks & b_marks) / len(a_marks | b_marks))
+        else:
+            dims.append(0.2)
 
     score = round(sum(dims) / len(dims), 4) if dims else 0.0
     return score, matches, contradictions

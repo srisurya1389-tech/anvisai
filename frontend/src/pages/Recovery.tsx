@@ -3,7 +3,7 @@ import { useParams } from "react-router-dom";
 import { Check } from "lucide-react";
 import { api, errorMessage } from "../api";
 import { useAuth } from "../auth";
-import { Card, ErrorText, PageHeader, StatusBadge } from "../components/ui";
+import { Card, ErrorText, LoadingState, PageHeader, StatusBadge } from "../components/ui";
 import type { Claim } from "../types";
 
 const STEPS = ["Claim opened", "Verification answered", "Staff approval", "Pickup code issued", "Recovered"];
@@ -30,7 +30,8 @@ export default function Recovery() {
     } catch (err) { setError(errorMessage(err)); }
   };
 
-  if (!claim) return <ErrorText message={error} />;
+  if (error && !claim) return <ErrorText message={error} />;
+  if (!claim) return <LoadingState label="Loading recovery status…" />;
   const reached = claim.status === "recovered" ? 5 : claim.status === "approved" ? 4 : claim.status === "awaiting_admin_review" || claim.status === "escalated" ? 3 : 2;
   const canConfirm = claim.status === "approved" && (user?.role === "admin" || user?.role === "finder");
 

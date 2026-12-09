@@ -2,7 +2,7 @@ import json
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import ValidationError
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -12,9 +12,10 @@ from intelligence.features import CATEGORIES
 from ..config import get_settings
 from ..db import get_db
 from ..deps import get_current_user
-from ..models import Location, Match, MediaFile, PrivateEvidence, Report, User
+from ..models import Location, Match, MediaFile, PrivateEvidence, Report, User, VerificationCheck
+from ..ratelimit import limiter
 from ..schemas import PrivateEvidenceIn, ReportUpdateIn
-from ..serializers import match_out, report_out
+from ..serializers import match_out, matches_out, report_out, reports_out
 from ..services.audit import audit
 from ..services.authz import can_view_report, is_finder_of, is_lost_owner
 from ..services.evidence import add_private_evidence
@@ -37,6 +38,10 @@ def _location(db: Session, name: str, zone: str) -> Location:
     return loc
 
 
+def _escape_like(term: str) -> str:
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 @router.post("", status_code=201)
 def create_report(
     report_type: Literal["lost", "found"] = Form(...),
@@ -55,10 +60,17 @@ def create_report(
     db: Session = Depends(get_db),
 ):
     s = get_settings()
+    limiter.hit(f"report:{user.id}", s.rate_limit_per_minute)
     if report_type == "lost" and user.role != "owner":
         raise HTTPException(403, "Only item owners can report lost items")
     if report_type == "found" and user.role != "finder":
         raise HTTPException(403, "Only finders can report found items")
+    if not title.strip() or len(title.strip()) < 3:
+        raise HTTPException(422, "Title must be at least 3 characters")
+    if not description.strip() or len(description.strip()) < 10:
+        raise HTTPException(422, "Description must be at least 10 characters")
+    if not location_name.strip() or len(location_name.strip()) < 2:
+        raise HTTPException(422, "Location must be at least 2 characters")
     if category not in CATEGORIES:
         raise HTTPException(422, "Unknown category")
     if len(files) > s.max_uploads_per_report:
@@ -94,12 +106,19 @@ def create_report(
     except ValueError as exc:
         db.rollback()
         raise HTTPException(422, f"Private verification question rejected: {exc}")
-    for data, ctype in uploads:
-        store_media(db, report.id, data, ctype)
-    persist_item_features(db, report)
-    ensure_graph_links(db, report)
-    audit(db, user.id, "report.created", "report", report.id, {"type": report_type})
-    db.commit()
+    stored_media: list[MediaFile] = []
+    try:
+        for data, ctype in uploads:
+            stored_media.append(store_media(db, report.id, data, ctype))
+        persist_item_features(db, report)
+        ensure_graph_links(db, report)
+        audit(db, user.id, "report.created", "report", report.id, {"type": report_type})
+        db.commit()
+    except Exception:
+        db.rollback()
+        for m in stored_media:
+            delete_media_object(m)
+        raise
     db.refresh(report)
     return report_out(db, report, user)
 
@@ -109,27 +128,31 @@ def browse_found(
     q: str | None = None,
     category: str | None = None,
     location: str | None = None,
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """Search open found items (the only public listing)."""
     stmt = select(Report).where(Report.report_type == "found", Report.status == "open")
     if q:
-        like = f"%{q.strip()}%"
-        stmt = stmt.where(or_(Report.title.ilike(like), Report.description.ilike(like),
-                              Report.color.ilike(like), Report.brand.ilike(like)))
+        like = f"%{_escape_like(q.strip())}%"
+        stmt = stmt.where(or_(Report.title.ilike(like, escape="\\"), Report.description.ilike(like, escape="\\"),
+                              Report.color.ilike(like, escape="\\"), Report.brand.ilike(like, escape="\\")))
     if category:
+        if category not in CATEGORIES:
+            raise HTTPException(422, "Unknown category")
         stmt = stmt.where(Report.category == category)
     if location:
-        stmt = stmt.where(Report.location_text.ilike(f"%{location.strip()}%"))
-    rows = db.scalars(stmt.order_by(Report.id.desc()).limit(100)).all()
-    return [report_out(db, r, user) for r in rows]
+        stmt = stmt.where(Report.location_text.ilike(f"%{_escape_like(location.strip())}%", escape="\\"))
+    rows = db.scalars(stmt.order_by(Report.id.desc()).offset(offset).limit(limit)).all()
+    return reports_out(db, rows, user)
 
 
 @router.get("/mine")
 def my_reports(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     rows = db.scalars(select(Report).where(Report.reporter_id == user.id).order_by(Report.id.desc())).all()
-    return [report_out(db, r, user) for r in rows]
+    return reports_out(db, rows, user)
 
 
 @router.get("/{report_id}")
@@ -167,7 +190,12 @@ def update_report(report_id: int, body: ReportUpdateIn, user: User = Depends(get
         loc = _location(db, body.location_name.strip(), (body.zone or "").strip())
         report.location_id = loc.id
         report.location_text = body.location_name.strip()
-    report.text_embedding_json = None
+    elif body.zone is not None and report.location_id:
+        loc = db.get(Location, report.location_id)
+        if loc:
+            loc.zone = body.zone.strip()
+    if any(v is not None for v in (body.title, body.description, body.color, body.brand, body.distinctive_marks)):
+        report.text_embedding_json = None
     persist_item_features(db, report)
     ensure_graph_links(db, report)
     audit(db, user.id, "report.updated", "report", report.id, {"status": report.status})
@@ -265,6 +293,9 @@ def delete_private_question(report_id: int, evidence_id: int, user: User = Depen
         raise HTTPException(404, "Verification question not found")
     if report.status not in ("pending_review", "open"):
         raise HTTPException(409, "Verification questions are locked once a claim is under way")
+    in_use = db.scalar(select(VerificationCheck.id).where(VerificationCheck.private_evidence_id == pe.id).limit(1))
+    if in_use is not None:
+        raise HTTPException(409, "This question is referenced by a claim verification record and cannot be deleted")
     db.delete(pe)
     audit(db, user.id, "private_evidence.deleted", "report", report.id, {"evidence_id": evidence_id})
     db.commit()
@@ -273,6 +304,7 @@ def delete_private_question(report_id: int, evidence_id: int, user: User = Depen
 
 @router.post("/{report_id}/matches/run")
 def run_report_matches(report_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    limiter.hit(f"match:{user.id}", get_settings().rate_limit_per_minute)
     report = db.get(Report, report_id)
     if report is None or not (is_lost_owner(user, report) or user.role == "admin"):
         raise HTTPException(404, "Report not found")
@@ -281,7 +313,7 @@ def run_report_matches(report_id: int, user: User = Depends(get_current_user), d
     if report.status != "open":
         raise HTTPException(409, "Matching is available once staff have approved this report")
     matches = run_matching(db, report, get_runtime(), user.id)
-    return {"matches": [match_out(db, m) for m in matches], "scoring": get_runtime().status["scoring"]["mode"]}
+    return {"matches": matches_out(db, matches), "scoring": get_runtime().status["scoring"]["mode"]}
 
 
 @router.get("/{report_id}/matches")
@@ -290,4 +322,4 @@ def list_report_matches(report_id: int, user: User = Depends(get_current_user), 
     if report is None or not (is_lost_owner(user, report) or user.role == "admin"):
         raise HTTPException(404, "Report not found")
     rows = db.scalars(select(Match).where(Match.lost_report_id == report_id).order_by(Match.score.desc())).all()
-    return [match_out(db, m) for m in rows]
+    return matches_out(db, rows)

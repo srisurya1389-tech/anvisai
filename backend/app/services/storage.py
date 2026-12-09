@@ -40,8 +40,14 @@ class LocalStorageBackend:
         self.root = Path(root)
 
     def _path(self, key: str) -> Path:
-        safe = key.lstrip("/").replace("..", "")
-        return self.root / safe
+        safe = key.replace("\\", "/").lstrip("/")
+        if not safe or ".." in Path(safe).parts:
+            raise ValueError("Invalid storage object key")
+        root = self.root.resolve()
+        candidate = (root / safe).resolve()
+        if candidate != root and root not in candidate.parents:
+            raise ValueError("Storage key escapes upload directory")
+        return candidate
 
     def save(self, key: str, data: bytes, content_type: str, metadata: dict[str, str] | None = None) -> StoredObject:
         path = self._path(key)

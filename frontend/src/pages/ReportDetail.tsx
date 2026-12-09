@@ -157,13 +157,34 @@ export default function ReportDetail() {
             </div>
             {editing ? (
               <form onSubmit={saveEdit} className="grid gap-3 md:grid-cols-2">
-                <input className="input md:col-span-2" value={editForm.title} onChange={(e) => setEditForm({ ...editForm, title: e.target.value })} required minLength={3} />
-                <textarea className="input md:col-span-2 min-h-24" value={editForm.description} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} required minLength={10} />
-                <input className="input" placeholder="Colour" value={editForm.color} onChange={(e) => setEditForm({ ...editForm, color: e.target.value })} />
-                <input className="input" placeholder="Brand" value={editForm.brand} onChange={(e) => setEditForm({ ...editForm, brand: e.target.value })} />
-                <input className="input" placeholder="Location" value={editForm.location_name} onChange={(e) => setEditForm({ ...editForm, location_name: e.target.value })} required />
-                <input className="input" placeholder="Zone" value={editForm.zone} onChange={(e) => setEditForm({ ...editForm, zone: e.target.value })} />
-                <input className="input md:col-span-2" placeholder="Distinctive marks" value={editForm.distinctive_marks} onChange={(e) => setEditForm({ ...editForm, distinctive_marks: e.target.value })} />
+                <div className="md:col-span-2">
+                  <label className="label" htmlFor="edit-title">Item title</label>
+                  <input id="edit-title" className="input" value={editForm.title} onChange={(e) => setEditForm({ ...editForm, title: e.target.value })} required minLength={3} />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="label" htmlFor="edit-desc">Description</label>
+                  <textarea id="edit-desc" className="input min-h-24" value={editForm.description} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} required minLength={10} />
+                </div>
+                <div>
+                  <label className="label" htmlFor="edit-color">Colour</label>
+                  <input id="edit-color" className="input" placeholder="Colour" value={editForm.color} onChange={(e) => setEditForm({ ...editForm, color: e.target.value })} />
+                </div>
+                <div>
+                  <label className="label" htmlFor="edit-brand">Brand</label>
+                  <input id="edit-brand" className="input" placeholder="Brand" value={editForm.brand} onChange={(e) => setEditForm({ ...editForm, brand: e.target.value })} />
+                </div>
+                <div>
+                  <label className="label" htmlFor="edit-loc">Location</label>
+                  <input id="edit-loc" className="input" placeholder="Location" value={editForm.location_name} onChange={(e) => setEditForm({ ...editForm, location_name: e.target.value })} required />
+                </div>
+                <div>
+                  <label className="label" htmlFor="edit-zone">Zone</label>
+                  <input id="edit-zone" className="input" placeholder="Zone" value={editForm.zone} onChange={(e) => setEditForm({ ...editForm, zone: e.target.value })} />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="label" htmlFor="edit-marks">Distinctive marks</label>
+                  <input id="edit-marks" className="input" placeholder="Distinctive marks" value={editForm.distinctive_marks} onChange={(e) => setEditForm({ ...editForm, distinctive_marks: e.target.value })} />
+                </div>
                 <button className="btn-primary w-fit" type="submit">Save changes</button>
               </form>
             ) : (
@@ -210,7 +231,8 @@ export default function ReportDetail() {
             ) : <p className="text-sm text-ink-subtle">No photos uploaded.</p>}
             {canModify && report.media_urls.length < 4 && (
               <form onSubmit={uploadMore} className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
-                <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(e) => setFiles(e.target.files)} className="text-xs text-ink-muted" />
+                <label htmlFor="add-photos" className="sr-only">Upload additional photographs</label>
+                <input id="add-photos" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(e) => setFiles(e.target.files)} className="text-xs text-ink-muted" />
                 <button className="btn-ghost" type="submit">Upload photo</button>
               </form>
             )}
@@ -238,8 +260,14 @@ export default function ReportDetail() {
               )}
               {canModify && report.is_owner && questions.length < 5 && (
                 <form onSubmit={addQuestion} className="space-y-2 border-t border-line pt-3">
-                  <input className="input" placeholder="Question" value={newQ} onChange={(e) => setNewQ(e.target.value)} required minLength={8} />
-                  <input className="input" placeholder="Private answer" value={newA} onChange={(e) => setNewA(e.target.value)} required minLength={2} />
+                  <div>
+                    <label className="label" htmlFor="new-private-q">New question</label>
+                    <input id="new-private-q" className="input" placeholder="Question" value={newQ} onChange={(e) => setNewQ(e.target.value)} required minLength={8} />
+                  </div>
+                  <div>
+                    <label className="label" htmlFor="new-private-a">Private answer</label>
+                    <input id="new-private-a" className="input" placeholder="Private answer" value={newA} onChange={(e) => setNewA(e.target.value)} required minLength={2} />
+                  </div>
                   <button className="btn-primary w-full" type="submit">Add private question</button>
                 </form>
               )}

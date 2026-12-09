@@ -14,11 +14,26 @@ export default function Browse() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api.get<Report[]>("/reports", {
-      params: { q: q || undefined, category: category || undefined, location: location || undefined },
-    })
-      .then((r) => setItems(r.data))
-      .catch((e) => setError(errorMessage(e)));
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      api.get<Report[]>("/reports", {
+        params: { q: q || undefined, category: category || undefined, location: location || undefined },
+        signal: controller.signal,
+      })
+        .then((r) => {
+          setError(null);
+          setItems(r.data);
+        })
+        .catch((e) => {
+          if (e?.name !== "CanceledError" && e?.code !== "ERR_CANCELED") {
+            setError(errorMessage(e));
+          }
+        });
+    }, q || location ? 200 : 0);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [q, category, location]);
 
   return (

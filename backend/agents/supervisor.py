@@ -55,20 +55,44 @@ class Supervisor:
             "traces": out.get("traces", []),
         }
 
-    def open_investigation(self, *, item_text: str, claimant_statement: str,
-                           private_checks: list[dict]) -> AgentOutput:
+    def open_investigation(
+        self,
+        *,
+        item_text: str,
+        claimant_statement: str,
+        private_checks: list[dict],
+        category: str | None = None,
+        lost_text: str | None = None,
+        match_components: dict | None = None,
+        match_contradictions: list[str] | None = None,
+    ) -> AgentOutput:
         graph = build_claim_supervisor_graph()
         out = graph.invoke({
             "phase": "open",
             "item_text": item_text,
             "claimant_statement": claimant_statement,
             "private_checks": private_checks,
+            "category": category,
+            "lost_text": lost_text,
+            "match_components": match_components,
+            "match_contradictions": match_contradictions or [],
         })
         return AgentOutput(out["investigation_data"], out["traces"])
 
-    def evaluate(self, *, checks: list[dict], answers: dict[int, str], secret: str,
-                 contradictions: list[str], match_score: float, claimant_id: int, finder_id: int,
-                 prior_claims_same_item: int, claims_last_24h: int) -> dict:
+    def evaluate(
+        self,
+        *,
+        checks: list[dict],
+        answers: dict[int, str],
+        secret: str,
+        contradictions: list[str],
+        match_score: float,
+        claimant_id: int,
+        finder_id: int,
+        prior_claims_same_item: int,
+        claims_last_24h: int,
+        competing_claims_same_item: int = 0,
+    ) -> dict:
         graph = build_claim_supervisor_graph()
         out = graph.invoke({
             "phase": "evaluate",
@@ -80,6 +104,7 @@ class Supervisor:
             "claimant_id": claimant_id,
             "finder_id": finder_id,
             "prior_claims_same_item": prior_claims_same_item,
+            "competing_claims_same_item": competing_claims_same_item,
             "claims_last_24h": claims_last_24h,
         })
         return {

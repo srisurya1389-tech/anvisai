@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, errorMessage } from "../api";
 import { useAuth } from "../auth";
-import { Card, ErrorText, PageHeader, StatusBadge } from "../components/ui";
+import { Card, ErrorText, LoadingState, PageHeader, StatusBadge } from "../components/ui";
 import type { Claim, TimelineEvent } from "../types";
 
 function Section({ title, items }: { title: string; items?: string[] }) {
@@ -75,7 +75,7 @@ export default function ClaimDetail({ adminView = false }: { adminView?: boolean
   }, [id, adminView]);
 
   if (error) return <ErrorText message={error} />;
-  if (!claim) return <p className="text-sm text-ink-muted">Loading claim…</p>;
+  if (!claim) return <LoadingState label="Loading claim…" />;
   const isClaimant = !adminView && !claim.is_finder_view && user?.role !== "admin";
   const canDecide = adminView && ["investigating", "awaiting_admin_review", "escalated"].includes(claim.status);
 
@@ -109,8 +109,11 @@ export default function ClaimDetail({ adminView = false }: { adminView?: boolean
             </Card>
           ) : (
             <Card className="space-y-4">
-              <h2 className="text-sm font-semibold text-ink">Verification status</h2>
-              <Section title="What we will ask you to confirm" items={claim.prompts} />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-ink">Verification &amp; Evidence Discovery</h2>
+                <span className="pill border-line bg-subtle text-ink-muted">Guided triage</span>
+              </div>
+              <Section title="Identified evidence gaps to clarify" items={claim.prompts} />
               <div>
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">Ownership verification questions</h3>
                 {claim.questions.length === 0 ? <p className="mt-1 text-sm text-ink-subtle">No private questions for this item.</p> : (

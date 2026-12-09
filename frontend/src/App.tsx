@@ -1,30 +1,39 @@
+import { lazy, Suspense } from "react";
 import { Route, Routes } from "react-router-dom";
 import Layout from "./components/Layout";
 import { RequireAuth } from "./components/RequireAuth";
+import { LoadingState } from "./components/ui";
 import Landing from "./pages/Landing";
 import { Login, Register } from "./pages/Auth";
 import Dashboard from "./pages/Dashboard";
-import ReportForm from "./pages/ReportForm";
-import MyReports from "./pages/MyReports";
-import ReportDetail from "./pages/ReportDetail";
 import Browse from "./pages/Browse";
-import MatchResults from "./pages/MatchResults";
-import MatchDetail from "./pages/MatchDetail";
+import MyReports from "./pages/MyReports";
 import Claims from "./pages/Claims";
-import ClaimDetail from "./pages/ClaimDetail";
-import Verify from "./pages/Verify";
-import Recovery from "./pages/Recovery";
 import Notifications from "./pages/Notifications";
-import Profile from "./pages/Profile";
-import Settings from "./pages/Settings";
-import Admin from "./pages/Admin";
-import AdminItems from "./pages/AdminItems";
-import AgentTimeline from "./pages/AgentTimeline";
-import Evaluation from "./pages/Evaluation";
 import { useAuth } from "./auth";
 
+const ReportForm = lazy(() => import("./pages/ReportForm"));
+const ReportDetail = lazy(() => import("./pages/ReportDetail"));
+const MatchResults = lazy(() => import("./pages/MatchResults"));
+const MatchDetail = lazy(() => import("./pages/MatchDetail"));
+const ClaimDetail = lazy(() => import("./pages/ClaimDetail"));
+const Verify = lazy(() => import("./pages/Verify"));
+const Recovery = lazy(() => import("./pages/Recovery"));
+const Profile = lazy(() => import("./pages/Profile"));
+const Settings = lazy(() => import("./pages/Settings"));
+const Admin = lazy(() => import("./pages/Admin"));
+const AdminItems = lazy(() => import("./pages/AdminItems"));
+const AgentTimeline = lazy(() => import("./pages/AgentTimeline"));
+const Evaluation = lazy(() => import("./pages/Evaluation"));
+
 function Protected({ children, roles }: { children: React.ReactNode; roles?: ("owner" | "finder" | "admin")[] }) {
-  return <RequireAuth roles={roles}><Layout>{children}</Layout></RequireAuth>;
+  return (
+    <RequireAuth roles={roles}>
+      <Layout>
+        <Suspense fallback={<LoadingState label="Loading view…" />}>{children}</Suspense>
+      </Layout>
+    </RequireAuth>
+  );
 }
 
 export default function App() {
