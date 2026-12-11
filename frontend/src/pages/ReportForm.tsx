@@ -51,6 +51,16 @@ export default function ReportForm() {
       setError("Please enter a valid date and time.");
       return;
     }
+    const selectedFiles = Array.from(files ?? []);
+    if (selectedFiles.length > 4) {
+      setError("You can attach at most 4 photographs per report.");
+      return;
+    }
+    const oversized = selectedFiles.find((f) => f.size > 5 * 1024 * 1024);
+    if (oversized) {
+      setError(`"${oversized.name}" exceeds the 5 MB per-photo limit.`);
+      return;
+    }
 
     setBusy(true);
     const data = new FormData();
@@ -58,7 +68,7 @@ export default function ReportForm() {
     data.append("report_type", isFound ? "found" : "lost");
     data.append("occurred_at", parsedDate.toISOString());
     data.append("private_evidence", JSON.stringify(isFound ? evidence.filter((q) => q.question && q.answer) : []));
-    Array.from(files ?? []).forEach((f) => data.append("files", f));
+    selectedFiles.forEach((f) => data.append("files", f));
     try {
       const { data: created } = await api.post<{ id: number }>("/reports", data);
       navigate(isFound ? `/app/reports/${created.id}` : `/app/reports?created=${created.id}`);

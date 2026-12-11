@@ -439,3 +439,33 @@ def test_ai_audit_trail_and_e2e_evidence_integrity(client):
     assert {"vision", "description", "location_time", "graph", "matching", "investigation", "verification", "critic", "supervisor"}.issubset(agents_logged)
 
 
+def test_session_refresh_case_insensitive_location_and_postgres_url(client, db):
+    """College deployment: token refresh, case-insensitive locations, clock-skew tolerance, and Postgres URLs."""
+    from datetime import timedelta
+    from backend.app.models import Report
+    from backend.app.timeutil import utcnow
+    from sqlalchemy import select
+
+    assert _normalise_db_url("postgres://u:p@host:6543/db?pgbouncer=true&sslmode=require") == "postgresql+psycopg://u:p@host:6543/db?sslmode=require"
+
+    owner = register(client, "college-o@example.edu", "owner")
+    finder = register(client, "college-f@example.edu", "finder")
+
+    # Token refresh returns valid new JWT for active session
+    ref = client.post("/api/auth/refresh", headers=owner)
+    assert ref.status_code == 200
+    refreshed = {"Authorization": f"Bearer {ref.json()['access_token']}"}
+    assert client.get("/api/auth/me", headers=refreshed).status_code == 200
+
+    # Slight client clock skew (+90s) and different location casing unify onto same Location ID
+    now_plus_90s = (utcnow() + timedelta(seconds=90)).isoformat()
+    f_form = dict(FOUND_FORM, location_name="Main Library", occurred_at=now_plus_90s)
+    l_form = dict(LOST_FORM, location_name="main library", occurred_at=now_plus_90s)
+    fid = post_report(client, finder, f_form).json()["id"]
+    lid = post_report(client, refreshed, l_form).json()["id"]
+    r_found = db.get(Report, fid)
+    r_lost = db.get(Report, lid)
+    assert r_found.location_id is not None and r_found.location_id == r_lost.location_id
+
+
+

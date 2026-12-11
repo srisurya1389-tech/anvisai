@@ -24,7 +24,7 @@ function AuthShell({ title, subtitle, children, footer }: { title: string; subti
 }
 
 export function Login() {
-  const { login } = useAuth();
+  const { login, sessionNotice, clearSessionNotice } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState("");
@@ -41,6 +41,7 @@ export function Login() {
     e.preventDefault();
     setBusy(true);
     setError(null);
+    clearSessionNotice();
     try {
       const { data } = await api.post<{ access_token: string }>("/auth/login", { email, password });
       await login(data.access_token);
@@ -58,6 +59,11 @@ export function Login() {
       subtitle="Access your reports, candidate matches, and claims."
       footer={<>Need an account? <Link className="font-medium text-accent hover:underline" to="/register">Create one</Link></>}
     >
+      {sessionNotice && (
+        <p role="status" className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          {sessionNotice}
+        </p>
+      )}
       <form onSubmit={submit} className="space-y-4" noValidate>
         <div>
           <label className="label" htmlFor="email">Email</label>
@@ -118,7 +124,7 @@ export function Register() {
                  onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="you@example.edu" />
         </div>
         <div>
-          <label className="label" htmlFor="reg-password">Password (min. 10 characters)</label>
+          <label className="label" htmlFor="reg-password">Password (min. 10 chars, letters + number or symbol)</label>
           <input id="reg-password" className="input" type="password" autoComplete="new-password" value={form.password}
                  required minLength={10} onChange={(e) => setForm({ ...form, password: e.target.value })} />
         </div>

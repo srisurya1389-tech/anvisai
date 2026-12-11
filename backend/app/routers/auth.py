@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
@@ -22,7 +23,11 @@ def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
     user = User(email=body.email, full_name=body.full_name,
                 password_hash=hash_password(body.password), role=body.role)
     db.add(user)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "An account with this email already exists")
     audit(db, user.id, "auth.register", "user", user.id, {"role": user.role})
     db.commit()
     return TokenOut(access_token=create_access_token(user.id, user.role), role=user.role)
@@ -44,3 +49,9 @@ def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
 @router.get("/me")
 def me(user: User = Depends(get_current_user)):
     return {"id": user.id, "email": user.email, "full_name": user.full_name, "role": user.role}
+
+
+@router.post("/refresh", response_model=TokenOut)
+def refresh_token(user: User = Depends(get_current_user)):
+    """Issue a fresh access token for an active authenticated session."""
+    return TokenOut(access_token=create_access_token(user.id, user.role), role=user.role)

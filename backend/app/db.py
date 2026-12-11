@@ -6,8 +6,9 @@ from pathlib import Path
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.pool import NullPool
 
-from .config import get_settings
+from .config import _ON_VERCEL, get_settings
 
 
 class Base(DeclarativeBase):
@@ -24,6 +25,8 @@ if _is_sqlite and _url.database and _url.database != ":memory:":
 _engine_kwargs: dict = {"pool_pre_ping": True}
 if _is_sqlite:
     _engine_kwargs["connect_args"] = {"check_same_thread": False, "timeout": 15}
+elif _ON_VERCEL:
+    _engine_kwargs["poolclass"] = NullPool
 else:
     _engine_kwargs["pool_size"] = 10
     _engine_kwargs["max_overflow"] = 20

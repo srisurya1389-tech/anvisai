@@ -1,4 +1,5 @@
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from ..config import get_settings
 from ..models import User
@@ -18,6 +19,10 @@ def bootstrap_admin(db) -> None:
     admin = User(email=s.admin_email.lower(), full_name="Administrator",
                  password_hash=hash_password(s.admin_password), role="admin")
     db.add(admin)
-    db.flush()
-    audit(db, admin.id, "bootstrap.admin_created", "user", admin.id)
-    db.commit()
+    try:
+        db.flush()
+        audit(db, admin.id, "bootstrap.admin_created", "user", admin.id)
+        db.commit()
+    except IntegrityError:
+        # Concurrent cold-start worker already inserted the bootstrap admin row
+        db.rollback()

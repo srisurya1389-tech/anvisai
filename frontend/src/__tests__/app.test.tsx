@@ -226,4 +226,24 @@ describe("ANVIS AI functional UI tests", () => {
     fireEvent.click(screen.getByRole("button", { name: /Sign in/i }));
     expect(await screen.findByText(/Safe Dashboard Landing/i)).toBeInTheDocument();
   });
+
+  it("clears stale tokens cleanly when 401 unauthorized event fires", async () => {
+    localStorage.setItem("anvis_token", "expired-tok");
+    vi.spyOn(api, "get").mockResolvedValueOnce({
+      data: { id: 1, email: "o@x.com", full_name: "Owner", role: "owner" },
+    } as never);
+    render(
+      <AuthProvider>
+        <MemoryRouter initialEntries={["/login"]}>
+          <Routes>
+            <Route path="/login" element={<Login />} />
+          </Routes>
+        </MemoryRouter>
+      </AuthProvider>,
+    );
+    await screen.findByRole("button", { name: /Sign in/i });
+    window.dispatchEvent(new CustomEvent("anvis:unauthorized"));
+    expect(await screen.findByRole("status")).toHaveTextContent(/session expired/i);
+    expect(localStorage.getItem("anvis_token")).toBeNull();
+  });
 });

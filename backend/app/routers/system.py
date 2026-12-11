@@ -1,7 +1,7 @@
 from fastapi import APIRouter
 
 from ..cache import cache
-from ..config import get_settings
+from ..config import _ON_VERCEL, get_settings
 from ..db import database_health
 from ..ratelimit import limiter
 from ..services.runtime import get_runtime
@@ -15,6 +15,7 @@ def health():
     db_info = database_health()
     redis_info = cache.health()
     status = "ok" if db_info.get("ok") else "degraded"
+    ephemeral_db = bool(_ON_VERCEL and db_info.get("dialect") == "sqlite")
     return {
         "status": status,
         "database": db_info,
@@ -22,6 +23,7 @@ def health():
         "rate_limiter": limiter.backend,
         "storage_backend": s.storage_backend,
         "demo_mode": s.demo_mode,
+        "ephemeral_db": ephemeral_db,
     }
 
 

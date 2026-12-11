@@ -8,14 +8,23 @@ _INSECURE_MARKERS = ("dev-only-insecure", "replace-with-", "change-me")
 _ON_VERCEL = bool(os.getenv("VERCEL"))
 
 
+def _pick_database_url() -> str:
+    """Resolve DATABASE_URL or managed Postgres env vars (Vercel/Neon/Supabase) automatically."""
+    for key in ("DATABASE_URL", "POSTGRES_URL", "POSTGRES_PRISMA_URL", "POSTGRES_URL_NON_POOLING"):
+        val = os.getenv(key, "").strip()
+        if val:
+            return val
+    return "sqlite:////tmp/anvis.db" if _ON_VERCEL else "sqlite:///./data/anvis.db"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     app_env: str = "production" if _ON_VERCEL else "development"
     demo_mode: bool = False
     secret_key: str = "" if _ON_VERCEL else DEV_FALLBACK_SECRET
-    access_token_minutes: int = 60
-    database_url: str = "sqlite:////tmp/anvis.db" if _ON_VERCEL else "sqlite:///./data/anvis.db"
+    access_token_minutes: int = 480
+    database_url: str = ""
     redis_url: str = ""
     storage_backend: str = "local"  # local | gcs
     gcs_bucket: str = ""
@@ -56,9 +65,13 @@ class Settings(BaseSettings):
 
 def _normalise_db_url(url: str) -> str:
     if url.startswith("postgres://"):
-        return "postgresql+psycopg://" + url[len("postgres://"):]
-    if url.startswith("postgresql://"):
-        return "postgresql+psycopg://" + url[len("postgresql://"):]
+        url = "postgresql+psycopg://" + url[len("postgres://"):]
+    elif url.startswith("postgresql://"):
+        url = "postgresql+psycopg://" + url[len("postgresql://"):]
+    if url.startswith("postgresql+psycopg://") and "?" in url:
+        base, qs = url.split("?", 1)
+        params = [p for p in qs.split("&") if p and not p.startswith(("pgbouncer=", "supa="))]
+        return f"{base}?{'&'.join(params)}" if params else base
     return url
 
 
@@ -102,7 +115,8 @@ def validate_startup_config(s: Settings) -> list[str]:
 @lru_cache
 def get_settings() -> Settings:
     s = Settings()
-    s.database_url = _normalise_db_url(s.database_url)
+    raw_db = s.database_url.strip() or _pick_database_url()
+    s.database_url = _normalise_db_url(raw_db)
     if _ON_VERCEL and not s.secret_key:
         s.secret_key = DEV_FALLBACK_SECRET
     validate_startup_config(s)

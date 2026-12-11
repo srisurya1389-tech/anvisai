@@ -2,7 +2,7 @@ import hashlib
 import hmac
 import re
 import secrets
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import bcrypt
 import jwt
@@ -26,7 +26,7 @@ def verify_password(password: str, password_hash: str) -> bool:
 
 def create_access_token(user_id: int, role: str) -> str:
     s = get_settings()
-    now = utcnow()
+    now = datetime.now(timezone.utc)
     payload = {
         "sub": str(user_id),
         "role": role,
@@ -43,6 +43,7 @@ def decode_access_token(token: str) -> dict:
         token,
         get_settings().secret_key,
         algorithms=[JWT_ALGORITHM],
+        leeway=30,
         options={"require": ["sub", "exp", "iat"]},
     )
     if payload.get("type") not in (None, "access"):

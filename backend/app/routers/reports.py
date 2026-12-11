@@ -1,5 +1,5 @@
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
@@ -28,7 +28,7 @@ router = APIRouter(prefix="/reports", tags=["reports"])
 
 
 def _location(db: Session, name: str, zone: str) -> Location:
-    loc = db.scalar(select(Location).where(Location.name == name))
+    loc = db.scalar(select(Location).where(func.lower(Location.name) == name.lower()))
     if loc is None:
         loc = Location(name=name, zone=zone)
         db.add(loc)
@@ -89,7 +89,7 @@ def create_report(
 
     uploads = [read_upload(f) for f in files if f.filename]
     occurred = to_naive_utc(occurred_at)
-    if occurred > utcnow():
+    if occurred > utcnow() + timedelta(minutes=5):
         raise HTTPException(422, "occurred_at cannot be in the future")
 
     loc = _location(db, location_name.strip(), zone.strip())

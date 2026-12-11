@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../api";
+import { useOptionalAuth } from "../auth";
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <section className={`card ${className}`}>{children}</section>;
@@ -81,21 +82,43 @@ export function LoadingState({ label = "Loading…" }: { label?: string }) {
 }
 
 export function DemoBanner() {
+  const auth = useOptionalAuth();
+  const user = auth?.user ?? null;
   const [demoMode, setDemoMode] = useState(false);
+  const [ephemeralDb, setEphemeralDb] = useState(false);
 
   useEffect(() => {
-    api.get<{ demo_mode?: boolean }>("/health")
-      .then((r) => setDemoMode(Boolean(r.data.demo_mode)))
-      .catch(() => setDemoMode(false));
+    api.get<{ demo_mode?: boolean; ephemeral_db?: boolean }>("/health")
+      .then((r) => {
+        setDemoMode(Boolean(r.data.demo_mode));
+        setEphemeralDb(Boolean(r.data.ephemeral_db));
+      })
+      .catch(() => {
+        setDemoMode(false);
+        setEphemeralDb(false);
+      });
   }, []);
 
-  if (!demoMode) return null;
+  if (!demoMode && !(ephemeralDb && user?.role === "admin")) return null;
   return (
-    <div className="mb-5 flex items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-900">
-      <span>
-        <strong>Demo mode active:</strong> sample accounts and items labelled [DEMO] are loaded. Similarity scores
-        are triage signals, never proof of ownership.
-      </span>
+    <div className="mb-5 space-y-2">
+      {demoMode && (
+        <div className="flex items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-900">
+          <span>
+            <strong>Demo mode active:</strong> sample accounts and items labelled [DEMO] are loaded. Similarity scores
+            are triage signals, never proof of ownership.
+          </span>
+        </div>
+      )}
+      {ephemeralDb && user?.role === "admin" && (
+        <div className="flex items-center justify-between gap-3 rounded-md border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs text-rose-900">
+          <span>
+            <strong>Serverless storage warning:</strong> SQLite in <code>/tmp</code> is active on Vercel without a
+            PostgreSQL <code>DATABASE_URL</code>. Connect PostgreSQL and set <code>SECRET_KEY</code> so sessions and
+            college reports persist across serverless instances.
+          </span>
+        </div>
+      )}
     </div>
   );
 }
