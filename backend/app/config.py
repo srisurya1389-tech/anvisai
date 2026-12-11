@@ -10,11 +10,26 @@ _ON_VERCEL = bool(os.getenv("VERCEL"))
 
 def _pick_database_url() -> str:
     """Resolve DATABASE_URL or managed Postgres env vars (Vercel/Neon/Supabase) automatically."""
-    for key in ("DATABASE_URL", "POSTGRES_URL", "POSTGRES_PRISMA_URL", "POSTGRES_URL_NON_POOLING"):
+    for key in (
+        "DATABASE_URL",
+        "POSTGRES_URL",
+        "POSTGRES_PRISMA_URL",
+        "POSTGRES_URL_NON_POOLING",
+        "NEON_DATABASE_URL",
+        "SUPABASE_DB_URL",
+    ):
         val = os.getenv(key, "").strip()
         if val:
             return val
     return "sqlite:////tmp/anvis.db" if _ON_VERCEL else "sqlite:///./data/anvis.db"
+
+
+def _pick_redis_url() -> str:
+    for key in ("REDIS_URL", "KV_URL", "UPSTASH_REDIS_URL"):
+        val = os.getenv(key, "").strip()
+        if val:
+            return val
+    return ""
 
 
 class Settings(BaseSettings):
@@ -115,6 +130,11 @@ def validate_startup_config(s: Settings) -> list[str]:
 @lru_cache
 def get_settings() -> Settings:
     s = Settings()
+    s.secret_key = s.secret_key.strip()
+    s.admin_email = s.admin_email.strip()
+    s.admin_password = s.admin_password.strip()
+    s.gcs_bucket = s.gcs_bucket.strip()
+    s.redis_url = s.redis_url.strip() or _pick_redis_url()
     raw_db = s.database_url.strip() or _pick_database_url()
     s.database_url = _normalise_db_url(raw_db)
     if _ON_VERCEL and not s.secret_key:

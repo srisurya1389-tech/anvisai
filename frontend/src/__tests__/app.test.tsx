@@ -227,11 +227,12 @@ describe("ANVIS AI functional UI tests", () => {
     expect(await screen.findByText(/Safe Dashboard Landing/i)).toBeInTheDocument();
   });
 
-  it("clears stale tokens cleanly when 401 unauthorized event fires", async () => {
+  it("clears stale tokens cleanly when 401 unauthorized event fires and warns if ephemeral_db is true", async () => {
     localStorage.setItem("anvis_token", "expired-tok");
-    vi.spyOn(api, "get").mockResolvedValueOnce({
-      data: { id: 1, email: "o@x.com", full_name: "Owner", role: "owner" },
-    } as never);
+    vi.spyOn(api, "get").mockImplementation(((url: string) => {
+      if (url === "/health") return Promise.resolve({ data: { ephemeral_db: true } });
+      return Promise.resolve({ data: { id: 1, email: "o@x.com", full_name: "Owner", role: "owner" } });
+    }) as never);
     render(
       <AuthProvider>
         <MemoryRouter initialEntries={["/login"]}>
@@ -242,8 +243,9 @@ describe("ANVIS AI functional UI tests", () => {
       </AuthProvider>,
     );
     await screen.findByRole("button", { name: /Sign in/i });
+    expect(await screen.findByText(/Temporary serverless DB/i)).toBeInTheDocument();
     window.dispatchEvent(new CustomEvent("anvis:unauthorized"));
-    expect(await screen.findByRole("status")).toHaveTextContent(/session expired/i);
+    expect(await screen.findByText(/session expired/i)).toBeInTheDocument();
     expect(localStorage.getItem("anvis_token")).toBeNull();
   });
 });

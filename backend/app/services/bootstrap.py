@@ -10,14 +10,16 @@ from .audit import audit
 def bootstrap_admin(db) -> None:
     """Create the first administrator from ADMIN_EMAIL / ADMIN_PASSWORD if none exists."""
     s = get_settings()
-    if not s.admin_email or not s.admin_password:
+    email = s.admin_email.strip().lower()
+    password = s.admin_password.strip()
+    if not email or not password:
         return
-    if len(s.admin_password) < 10:
+    if len(password) < 10:
         raise RuntimeError("ADMIN_PASSWORD must be at least 10 characters")
-    if db.scalar(select(User).where(User.email == s.admin_email.lower())):
+    if db.scalar(select(User).where(User.email == email)):
         return
-    admin = User(email=s.admin_email.lower(), full_name="Administrator",
-                 password_hash=hash_password(s.admin_password), role="admin")
+    admin = User(email=email, full_name="Administrator",
+                 password_hash=hash_password(password), role="admin")
     db.add(admin)
     try:
         db.flush()

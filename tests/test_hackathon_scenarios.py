@@ -467,5 +467,15 @@ def test_session_refresh_case_insensitive_location_and_postgres_url(client, db):
     r_lost = db.get(Report, lid)
     assert r_found.location_id is not None and r_found.location_id == r_lost.location_id
 
+    # Re-login with same password & mixed-case/whitespace email succeeds consistently
+    relogin = client.post(
+        "/api/auth/login",
+        json={"email": "  College-O@Example.EDU ", "password": PASSWORD},
+    )
+    assert relogin.status_code == 200
+    hdr2 = {"Authorization": f"Bearer {relogin.json()['access_token']}"}
+    assert client.get("/api/reports/mine", headers=hdr2).status_code == 200
+
+
 
 

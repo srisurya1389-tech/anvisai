@@ -51,8 +51,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
       setSessionNotice("Your session expired or the server restarted. Please sign in again.");
     };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === TOKEN_KEY && !e.newValue) {
+        setUser(null);
+      }
+    };
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
-    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+      window.removeEventListener("storage", onStorage);
+    };
   }, []);
 
   useEffect(() => {

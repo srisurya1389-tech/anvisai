@@ -1,10 +1,23 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api, errorMessage } from "../api";
 import { useAuth } from "../auth";
 import { ErrorText } from "../components/ui";
 
 function AuthShell({ title, subtitle, children, footer }: { title: string; subtitle: string; children: React.ReactNode; footer: React.ReactNode }) {
+  const [ephemeralDb, setEphemeralDb] = useState(false);
+  useEffect(() => {
+    let active = true;
+    api.get<{ ephemeral_db?: boolean }>("/health")
+      .then((r) => {
+        if (active) setEphemeralDb(Boolean(r.data.ephemeral_db));
+      })
+      .catch(() => {
+        if (active) setEphemeralDb(false);
+      });
+    return () => { active = false; };
+  }, []);
+
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-12">
       <main className="w-full max-w-sm">
@@ -12,6 +25,11 @@ function AuthShell({ title, subtitle, children, footer }: { title: string; subti
           <span className="flex h-7 w-7 items-center justify-center rounded-md bg-ink text-xs font-semibold text-white">A</span>
           <span className="text-base font-semibold tracking-tight text-ink">ANVIS</span>
         </Link>
+        {ephemeralDb && (
+          <div role="status" className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950">
+            <strong>Temporary serverless DB:</strong> PostgreSQL (<code>DATABASE_URL</code> / <code>POSTGRES_URL</code>) is not configured yet, so accounts reset when serverless instances restart.
+          </div>
+        )}
         <div className="card p-6 sm:p-7">
           <h1 className="text-lg font-semibold tracking-tight text-ink">{title}</h1>
           <p className="mt-1 mb-6 text-xs text-ink-muted">{subtitle}</p>

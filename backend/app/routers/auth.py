@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -18,7 +18,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 @router.post("/register", response_model=TokenOut, status_code=201)
 def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
     limiter.hit(f"register:{client_ip(request)}", get_settings().rate_limit_per_minute)
-    if db.scalar(select(User).where(User.email == body.email)):
+    if db.scalar(select(User).where(func.lower(User.email) == body.email)):
         raise HTTPException(409, "An account with this email already exists")
     user = User(email=body.email, full_name=body.full_name,
                 password_hash=hash_password(body.password), role=body.role)
@@ -38,7 +38,7 @@ def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
     limit = get_settings().rate_limit_per_minute
     limiter.hit(f"login:{client_ip(request)}", limit)
     limiter.hit(f"login-acct:{body.email}", limit)
-    user = db.scalar(select(User).where(User.email == body.email))
+    user = db.scalar(select(User).where(func.lower(User.email) == body.email))
     if user is None or not user.is_active or not verify_password(body.password, user.password_hash):
         raise HTTPException(401, "Incorrect email or password")
     audit(db, user.id, "auth.login", "user", user.id)
